@@ -18,6 +18,7 @@ sys.path.insert(0, str(APP_DIR))
 # 设置 API Keys
 os.environ["DEEPSEEK_API_KEY"] = "sk-6e78d52fb0da4d7c99d40b2e02008e7a"
 os.environ["ELEVENLABS_API_KEY"] = "sk_a18b547ab251af0e961db248ac314cd7d8c410b4316d74e3"
+os.environ["PEXELS_API_KEY"] = "sYaqkHNXDIvfR1snW3nuqcox1fM0sDVZQofTOd2afs7G9WU4xl1gkARB"
 
 from PyQt5.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
@@ -540,6 +541,12 @@ class VideoAutomationApp(QMainWindow):
         self._el_key_edit.setEchoMode(QLineEdit.Password)
         api_layout.addWidget(self._el_key_edit, 1, 1)
 
+        api_layout.addWidget(QLabel("Pexels Key:"), 2, 0)
+        self._pexels_key_edit = QLineEdit("sYaqkHNXDIvfR1snW3nuqcox1fM0sDVZQofTOd2afs7G9WU4xl1gkARB")
+        self._pexels_key_edit.setEchoMode(QLineEdit.Password)
+        self._pexels_key_edit.setPlaceholderText("用于搜索真实视频/图片素材")
+        api_layout.addWidget(self._pexels_key_edit, 2, 1)
+
         layout.addWidget(api_group)
 
         # ── 生成设置 ──
@@ -564,7 +571,46 @@ class VideoAutomationApp(QMainWindow):
 
         layout.addWidget(settings_group)
 
-        # ── 开始按钮 ──
+        # ── 素材策略 ──
+        asset_group = QGroupBox("素材策略")
+        asset_layout = QVBoxLayout(asset_group)
+        asset_layout.setSpacing(6)
+
+        priority_label = QLabel(
+            "优先级： ① PDF图表 → ② Pexels视频 → ③ Pexels图片 → ④ AI生成 → ⑤ 模板兜底"
+        )
+        priority_label.setStyleSheet(
+            f"color: {COLORS['text_secondary']}; font-size: 11px; "
+            f"background: {COLORS['bg_input']}; padding: 8px; border-radius: 4px;"
+        )
+        priority_label.setWordWrap(True)
+        asset_layout.addWidget(priority_label)
+
+        self._pexels_video_cb = QCheckBox("② Pexels 视频（真实视频素材，与内容关键词匹配）")
+        self._pexels_video_cb.setChecked(True)
+        asset_layout.addWidget(self._pexels_video_cb)
+
+        self._pexels_photo_cb = QCheckBox("③ Pexels 图片（视频无结果时自动 fallback）")
+        self._pexels_photo_cb.setChecked(True)
+        asset_layout.addWidget(self._pexels_photo_cb)
+
+        self._ai_image_cb = QCheckBox("④ AI 图片生成（DALL-E 3，较慢且消耗 API）")
+        self._ai_image_cb.setChecked(False)
+        self._ai_image_cb.setStyleSheet(f"color: {COLORS['text_secondary']};")
+        asset_layout.addWidget(self._ai_image_cb)
+
+        quality_row = QHBoxLayout()
+        quality_row.addWidget(QLabel("Pexels 视频质量:"))
+        self._pexels_quality_combo = QComboBox()
+        self._pexels_quality_combo.addItems(["hd (1080p, 推荐)", "sd (720p, 省流量)", "uhd (4K, 最高质量)"])
+        self._pexels_quality_combo.setFixedWidth(180)
+        quality_row.addWidget(self._pexels_quality_combo)
+        quality_row.addStretch()
+        asset_layout.addLayout(quality_row)
+
+        layout.addWidget(asset_group)
+
+        # ── 开始按鈕 ──
         self._btn_start = QPushButton("▶  开始生成视频")
         self._btn_start.setObjectName("btn_large")
         self._btn_start.clicked.connect(self._start_build)
@@ -804,9 +850,16 @@ class VideoAutomationApp(QMainWindow):
             QMessageBox.warning(self, "错误", "请输入 ElevenLabs API Key！")
             return
 
+        pexels_key = self._pexels_key_edit.text().strip()
+        enable_pexels_video = self._pexels_video_cb.isChecked()
+        enable_pexels_photo = self._pexels_photo_cb.isChecked()
+        enable_ai_image = self._ai_image_cb.isChecked()
+
         # 更新环境变量
         os.environ["DEEPSEEK_API_KEY"] = deepseek_key
         os.environ["ELEVENLABS_API_KEY"] = el_key
+        if pexels_key:
+            os.environ["PEXELS_API_KEY"] = pexels_key
 
         # 获取设置
         ratio_map = {"9:16 (竖屏/抖音)": "9:16", "16:9 (横屏/B站)": "16:9", "1:1 (方形)": "1:1"}
@@ -832,12 +885,15 @@ class VideoAutomationApp(QMainWindow):
         self._log(f"<span style='color:{COLORS['accent']};'>开始构建: {project_name}</span>")
         self._log(f"PDF: {pdf_path}")
         self._log(f"比例: {aspect_ratio}  |  TTS: {tts_voice}  |  Whisper: {whisper_model}")
+        pexels_status = f"✓ ({'视频+图片' if enable_pexels_video and enable_pexels_photo else '图片' if enable_pexels_photo else '视频' if enable_pexels_video else '关闭'})" if pexels_key else "✗ (未配置)"
+        self._log(f"Pexels: {pexels_status}  |  AI图片: {'✓' if enable_ai_image else '✗'}")
         self._log(f"<span style='color:{COLORS['accent']};'>{'='*50}</span>")
 
         # 启动工作线程
         self._worker = WorkerThread(
             self._run_full_build,
             pdf_path, project_name, aspect_ratio, tts_voice, whisper_model,
+            pexels_key, enable_pexels_video, enable_pexels_photo, enable_ai_image,
         )
         self._worker.progress_signal.connect(self._on_progress)
         self._worker.finished_signal.connect(self._on_finished)
@@ -845,7 +901,8 @@ class VideoAutomationApp(QMainWindow):
 
         self.statusBar().showMessage(f"正在构建: {project_name}...")
 
-    def _run_full_build(self, pdf_path, project_name, aspect_ratio, tts_voice, whisper_model):
+    def _run_full_build(self, pdf_path, project_name, aspect_ratio, tts_voice, whisper_model,
+                        pexels_key="", enable_pexels_video=True, enable_pexels_photo=True, enable_ai_image=False):
         """在工作线程中运行完整构建"""
         import json
         from src.steps.step_pdf import (
@@ -936,9 +993,20 @@ class VideoAutomationApp(QMainWindow):
 
         # S4: 素材
         self._worker.step_signal.emit(6, "active")
-        cb("素材处理...")
-        manifest = run_step4(manifest=manifest, output_manifest=manifest_path,
-                             project_root=project_root, enable_ai_image=False)
+        pexels_info = (
+            f"Pexels {'视频+图片' if enable_pexels_video and enable_pexels_photo else '图片' if enable_pexels_photo else '视频' if enable_pexels_video else '关闭'}"
+            if pexels_key else "Pexels 未配置"
+        )
+        cb(f"素材处理... ({pexels_info})")
+        manifest = run_step4(
+            manifest=manifest,
+            output_manifest=manifest_path,
+            project_root=project_root,
+            pexels_api_key=pexels_key,
+            enable_pexels_video=enable_pexels_video,
+            enable_pexels_photo=enable_pexels_photo,
+            enable_ai_image=enable_ai_image,
+        )
         self._worker.step_signal.emit(6, "done")
         self._worker.percent_signal.emit(72)
 
