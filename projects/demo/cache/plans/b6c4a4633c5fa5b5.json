@@ -1,0 +1,23 @@
+{
+  "type": "kinetic_text",
+  "keywords": [
+    "example",
+    "text highlight",
+    "subtitle"
+  ],
+  "prompt": "Minimalistic kinetic text animation with the word 'Example' in bold, futuristic font on a dark background",
+  "use_pdf_assets": [],
+  "motion": {
+    "preset": "push_in",
+    "speed": 0.8
+  },
+  "overlay": [
+    {
+      "kind": "highlight",
+      "target": "center",
+      "strength": 0.6,
+      "extra": {}
+    }
+  ],
+  "asset_path": null
+}

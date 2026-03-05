@@ -1,0 +1,354 @@
+{
+  "project_id": "demo",
+  "version": "2026-03-05T07:07:14.359483Z",
+  "global_style": {
+    "subtitle_style": "clean_white",
+    "motion_preset": "soft_kenburns",
+    "aspect_ratio": "9:16",
+    "resolution": "1080x1920",
+    "fps": 30,
+    "font_name": "NotoSansCJK",
+    "font_size": 48,
+    "font_color": "white",
+    "subtitle_bg": true,
+    "subtitle_bg_color": "black@0.5",
+    "style_version": "v1"
+  },
+  "audio_path": "/home/ubuntu/video_pipeline/projects/demo/input/voice_full.wav",
+  "final_video": "/home/ubuntu/video_pipeline/projects/demo/render/final.mp4",
+  "build_status": "done",
+  "segments": [
+    {
+      "segment_id": "018bbf220c8dafdb",
+      "index": 1,
+      "start": 0.0,
+      "end": 2.1,
+      "duration": 2.1,
+      "text": "请将此文件替换为您的口播脚本",
+      "audio_ref": {
+        "type": "full",
+        "path": "/home/ubuntu/video_pipeline/projects/demo/input/voice_full.wav",
+        "trim_start": 0.0,
+        "trim_end": 2.1
+      },
+      "visual_plan": {
+        "type": "kinetic_text",
+        "keywords": [
+          "script replacement",
+          "text instruction",
+          "subtitle"
+        ],
+        "prompt": "Minimalistic kinetic typography with clear and bold text on dark tech background",
+        "use_pdf_assets": [],
+        "motion": {
+          "preset": "push_in",
+          "speed": 0.8
+        },
+        "overlay": [
+          {
+            "kind": "highlight",
+            "target": "center",
+            "strength": 0.6,
+            "extra": {}
+          }
+        ],
+        "asset_path": "/home/ubuntu/video_pipeline/projects/demo/assets/generated/018bbf220c8dafdb_1e82ea93610bfa52.png"
+      },
+      "asset_refs": [
+        "/home/ubuntu/video_pipeline/projects/demo/assets/generated/018bbf220c8dafdb_1e82ea93610bfa52.png"
+      ],
+      "render_ref": {
+        "segment_video": "/home/ubuntu/video_pipeline/projects/demo/render/segments/seg_0001.mp4",
+        "status": "done",
+        "hash": "37ced6670596",
+        "error": null,
+        "retries": 0
+      }
+    },
+    {
+      "segment_id": "bdba9994e23729c8",
+      "index": 2,
+      "start": 0.0,
+      "end": 2.7,
+      "duration": 2.7,
+      "text": "每行一句话，建议每句 10-25 字",
+      "audio_ref": {
+        "type": "full",
+        "path": "/home/ubuntu/video_pipeline/projects/demo/input/voice_full.wav",
+        "trim_start": 0.0,
+        "trim_end": 2.7
+      },
+      "visual_plan": {
+        "type": "kinetic_text",
+        "keywords": [
+          "text lines",
+          "sentence length",
+          "writing tips"
+        ],
+        "prompt": "Minimalist kinetic text animation displaying short sentences, modern sans-serif font, clean and tech style, vertical layout",
+        "use_pdf_assets": [],
+        "motion": {
+          "preset": "push_in",
+          "speed": 0.8
+        },
+        "overlay": [
+          {
+            "kind": "highlight",
+            "target": "center",
+            "strength": 0.6,
+            "extra": {}
+          }
+        ],
+        "asset_path": "/home/ubuntu/video_pipeline/projects/demo/assets/generated/bdba9994e23729c8_fb4b4253265d63c7.png"
+      },
+      "asset_refs": [
+        "/home/ubuntu/video_pipeline/projects/demo/assets/generated/bdba9994e23729c8_fb4b4253265d63c7.png"
+      ],
+      "render_ref": {
+        "segment_video": "/home/ubuntu/video_pipeline/projects/demo/render/segments/seg_0002.mp4",
+        "status": "done",
+        "hash": "d28b3a3f4b44",
+        "error": null,
+        "retries": 0
+      }
+    },
+    {
+      "segment_id": "7c8f5754b4121bfd",
+      "index": 3,
+      "start": 0.0,
+      "end": 1.5,
+      "duration": 1.5,
+      "text": "示例：",
+      "audio_ref": {
+        "type": "full",
+        "path": "/home/ubuntu/video_pipeline/projects/demo/input/voice_full.wav",
+        "trim_start": 0.0,
+        "trim_end": 1.5
+      },
+      "visual_plan": {
+        "type": "kinetic_text",
+        "keywords": [
+          "example",
+          "text highlight",
+          "subtitle"
+        ],
+        "prompt": "Minimalistic kinetic text animation with the word 'Example' in bold, futuristic font on a dark background",
+        "use_pdf_assets": [],
+        "motion": {
+          "preset": "push_in",
+          "speed": 0.8
+        },
+        "overlay": [
+          {
+            "kind": "highlight",
+            "target": "center",
+            "strength": 0.6,
+            "extra": {}
+          }
+        ],
+        "asset_path": "/home/ubuntu/video_pipeline/projects/demo/assets/generated/7c8f5754b4121bfd_cb3a6893bd4e62bb.png"
+      },
+      "asset_refs": [
+        "/home/ubuntu/video_pipeline/projects/demo/assets/generated/7c8f5754b4121bfd_cb3a6893bd4e62bb.png"
+      ],
+      "render_ref": {
+        "segment_video": "/home/ubuntu/video_pipeline/projects/demo/render/segments/seg_0003.mp4",
+        "status": "done",
+        "hash": "dd002bb0d0dc",
+        "error": null,
+        "retries": 0
+      }
+    },
+    {
+      "segment_id": "f6aedb8c5432cecd",
+      "index": 4,
+      "start": 0.0,
+      "end": 1.8,
+      "duration": 1.8,
+      "text": "春节红包大战已经落下帷幕",
+      "audio_ref": {
+        "type": "full",
+        "path": "/home/ubuntu/video_pipeline/projects/demo/input/voice_full.wav",
+        "trim_start": 0.0,
+        "trim_end": 1.8
+      },
+      "visual_plan": {
+        "type": "ai_image",
+        "keywords": [
+          "Chinese New Year",
+          "red envelopes",
+          "celebration"
+        ],
+        "prompt": "Chinese New Year red envelopes scattered in festive atmosphere, vibrant red and gold colors, digital art style, modern and clean",
+        "use_pdf_assets": [],
+        "motion": {
+          "preset": "soft_kenburns",
+          "speed": 0.8
+        },
+        "overlay": [
+          {
+            "kind": "highlight",
+            "target": "center",
+            "strength": 0.6,
+            "extra": {}
+          }
+        ],
+        "asset_path": "/home/ubuntu/video_pipeline/projects/demo/assets/generated/f6aedb8c5432cecd_a2495893f7392695.png"
+      },
+      "asset_refs": [
+        "/home/ubuntu/video_pipeline/projects/demo/assets/generated/f6aedb8c5432cecd_a2495893f7392695.png"
+      ],
+      "render_ref": {
+        "segment_video": "/home/ubuntu/video_pipeline/projects/demo/render/segments/seg_0004.mp4",
+        "status": "done",
+        "hash": "dd923d1d66f1",
+        "error": null,
+        "retries": 0
+      }
+    },
+    {
+      "segment_id": "d0480f09c07b496c",
+      "index": 5,
+      "start": 0.0,
+      "end": 2.55,
+      "duration": 2.55,
+      "text": "微信、支付宝、抖音三大平台激烈角逐",
+      "audio_ref": {
+        "type": "full",
+        "path": "/home/ubuntu/video_pipeline/projects/demo/input/voice_full.wav",
+        "trim_start": 0.0,
+        "trim_end": 2.55
+      },
+      "visual_plan": {
+        "type": "ai_image",
+        "keywords": [
+          "WeChat",
+          "Alipay",
+          "Douyin",
+          "competition",
+          "technology",
+          "digital platforms"
+        ],
+        "prompt": "Three major digital platforms WeChat, Alipay, and Douyin competing fiercely, futuristic style, vibrant colors, technology theme, dynamic composition",
+        "use_pdf_assets": [],
+        "motion": {
+          "preset": "push_in",
+          "speed": 0.8
+        },
+        "overlay": [
+          {
+            "kind": "highlight",
+            "target": "center",
+            "strength": 0.6,
+            "extra": {}
+          }
+        ],
+        "asset_path": "/home/ubuntu/video_pipeline/projects/demo/assets/generated/d0480f09c07b496c_d790e01de0913e3a.png"
+      },
+      "asset_refs": [
+        "/home/ubuntu/video_pipeline/projects/demo/assets/generated/d0480f09c07b496c_d790e01de0913e3a.png"
+      ],
+      "render_ref": {
+        "segment_video": "/home/ubuntu/video_pipeline/projects/demo/render/segments/seg_0005.mp4",
+        "status": "done",
+        "hash": "4930b179901e",
+        "error": null,
+        "retries": 0
+      }
+    },
+    {
+      "segment_id": "fb92eb032496528d",
+      "index": 6,
+      "start": 0.0,
+      "end": 1.5,
+      "duration": 1.5,
+      "text": "今年的数据有哪些亮点",
+      "audio_ref": {
+        "type": "full",
+        "path": "/home/ubuntu/video_pipeline/projects/demo/input/voice_full.wav",
+        "trim_start": 0.0,
+        "trim_end": 1.5
+      },
+      "visual_plan": {
+        "type": "pdf_chart",
+        "keywords": [
+          "data highlights",
+          "annual report",
+          "statistics"
+        ],
+        "prompt": "clean futuristic data dashboard with highlighted key metrics, minimalistic style, blue and white color scheme, vertical layout",
+        "use_pdf_assets": [],
+        "motion": {
+          "preset": "soft_kenburns",
+          "speed": 0.8
+        },
+        "overlay": [
+          {
+            "kind": "highlight",
+            "target": "center",
+            "strength": 0.6,
+            "extra": {}
+          }
+        ],
+        "asset_path": "/home/ubuntu/video_pipeline/projects/demo/assets/generated/fb92eb032496528d_8cd112d53d4bf5e7.png"
+      },
+      "asset_refs": [
+        "/home/ubuntu/video_pipeline/projects/demo/assets/generated/fb92eb032496528d_8cd112d53d4bf5e7.png"
+      ],
+      "render_ref": {
+        "segment_video": "/home/ubuntu/video_pipeline/projects/demo/render/segments/seg_0006.mp4",
+        "status": "done",
+        "hash": "ab3825eadb0a",
+        "error": null,
+        "retries": 0
+      }
+    },
+    {
+      "segment_id": "8b412335fab774d9",
+      "index": 7,
+      "start": 0.0,
+      "end": 1.5,
+      "duration": 1.5,
+      "text": "让我们一起来看看",
+      "audio_ref": {
+        "type": "full",
+        "path": "/home/ubuntu/video_pipeline/projects/demo/input/voice_full.wav",
+        "trim_start": 0.0,
+        "trim_end": 1.5
+      },
+      "visual_plan": {
+        "type": "kinetic_text",
+        "keywords": [
+          "invitation",
+          "engagement",
+          "call to action"
+        ],
+        "prompt": "Minimalist kinetic typography with futuristic font, blue and white colors, clean background",
+        "use_pdf_assets": [],
+        "motion": {
+          "preset": "push_in",
+          "speed": 0.8
+        },
+        "overlay": [
+          {
+            "kind": "highlight",
+            "target": "center",
+            "strength": 0.6,
+            "extra": {}
+          }
+        ],
+        "asset_path": "/home/ubuntu/video_pipeline/projects/demo/assets/generated/8b412335fab774d9_7d68b805e546ddcd.png"
+      },
+      "asset_refs": [
+        "/home/ubuntu/video_pipeline/projects/demo/assets/generated/8b412335fab774d9_7d68b805e546ddcd.png"
+      ],
+      "render_ref": {
+        "segment_video": "/home/ubuntu/video_pipeline/projects/demo/render/segments/seg_0007.mp4",
+        "status": "done",
+        "hash": "f22fca7fbefb",
+        "error": null,
+        "retries": 0
+      }
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "type": "ai_image",
+  "keywords": [
+    "Chinese New Year",
+    "red envelopes",
+    "celebration"
+  ],
+  "prompt": "Chinese New Year red envelopes scattered in festive atmosphere, vibrant red and gold colors, digital art style, modern and clean",
+  "use_pdf_assets": [],
+  "motion": {
+    "preset": "soft_kenburns",
+    "speed": 0.8
+  },
+  "overlay": [
+    {
+      "kind": "highlight",
+      "target": "center",
+      "strength": 0.6,
+      "extra": {}
+    }
+  ],
+  "asset_path": null
+}

@@ -1,0 +1,26 @@
+{
+  "type": "ai_image",
+  "keywords": [
+    "WeChat",
+    "Alipay",
+    "Douyin",
+    "competition",
+    "technology",
+    "digital platforms"
+  ],
+  "prompt": "Three major digital platforms WeChat, Alipay, and Douyin competing fiercely, futuristic style, vibrant colors, technology theme, dynamic composition",
+  "use_pdf_assets": [],
+  "motion": {
+    "preset": "push_in",
+    "speed": 0.8
+  },
+  "overlay": [
+    {
+      "kind": "highlight",
+      "target": "center",
+      "strength": 0.6,
+      "extra": {}
+    }
+  ],
+  "asset_path": null
+}

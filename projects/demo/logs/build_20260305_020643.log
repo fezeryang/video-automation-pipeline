@@ -1,0 +1,12 @@
+[2026-03-05 02:06:43] [INFO] [build] ============================================================
+[2026-03-05 02:06:43] [INFO] [build] 开始全量构建: project_id=demo
+[2026-03-05 02:06:43] [INFO] [build] 项目目录: /home/ubuntu/video_pipeline/projects/demo
+[2026-03-05 02:06:43] [INFO] [build] 时间: 2026-03-05 02:06:43
+[2026-03-05 02:06:43] [INFO] [build] ============================================================
+[2026-03-05 02:06:43] [INFO] [build] 音频文件: /home/ubuntu/video_pipeline/projects/demo/input/voice_full.wav
+[2026-03-05 02:07:52] [INFO] [build] ============================================================
+[2026-03-05 02:07:52] [INFO] [build] ✅ 全量构建完成！
+[2026-03-05 02:07:52] [INFO] [build]   最终视频: /home/ubuntu/video_pipeline/projects/demo/render/final.mp4
+[2026-03-05 02:07:52] [INFO] [build]   Manifest: /home/ubuntu/video_pipeline/projects/demo/build/manifest.json
+[2026-03-05 02:07:52] [INFO] [build]   字幕文件: /home/ubuntu/video_pipeline/projects/demo/build/subtitle.srt
+[2026-03-05 02:07:52] [INFO] [build] ============================================================

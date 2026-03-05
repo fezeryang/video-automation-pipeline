@@ -1,0 +1,23 @@
+{
+  "type": "pdf_chart",
+  "keywords": [
+    "data highlights",
+    "annual report",
+    "statistics"
+  ],
+  "prompt": "clean futuristic data dashboard with highlighted key metrics, minimalistic style, blue and white color scheme, vertical layout",
+  "use_pdf_assets": [],
+  "motion": {
+    "preset": "soft_kenburns",
+    "speed": 0.8
+  },
+  "overlay": [
+    {
+      "kind": "highlight",
+      "target": "center",
+      "strength": 0.6,
+      "extra": {}
+    }
+  ],
+  "asset_path": null
+}
