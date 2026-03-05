@@ -1,0 +1,23 @@
+{
+  "type": "ai_image",
+  "keywords": [
+    "technology revolution",
+    "futuristic city",
+    "digital transformation"
+  ],
+  "prompt": "A futuristic cityscape with glowing digital elements, representing the largest technological revolution in human history, in a sleek and minimalist style",
+  "use_pdf_assets": [],
+  "motion": {
+    "preset": "push_in",
+    "speed": 0.8
+  },
+  "overlay": [
+    {
+      "kind": "highlight",
+      "target": "center",
+      "strength": 0.6,
+      "extra": {}
+    }
+  ],
+  "asset_path": null
+}

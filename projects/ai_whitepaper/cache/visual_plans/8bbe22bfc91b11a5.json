@@ -1,0 +1,23 @@
+{
+  "type": "ai_image",
+  "keywords": [
+    "chess computer Deep Blue",
+    "AI history timeline",
+    "technology evolution"
+  ],
+  "prompt": "A futuristic, abstract representation of the Deep Blue chess computer, with glowing chess pieces and digital circuits, in a dark tech-themed style",
+  "use_pdf_assets": [],
+  "motion": {
+    "preset": "soft_kenburns",
+    "speed": 0.8
+  },
+  "overlay": [
+    {
+      "kind": "highlight",
+      "target": "center",
+      "strength": 0.6,
+      "extra": {}
+    }
+  ],
+  "asset_path": null
+}

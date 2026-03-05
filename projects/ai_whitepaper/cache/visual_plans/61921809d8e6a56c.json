@@ -1,0 +1,23 @@
+{
+  "type": "kinetic_text",
+  "keywords": [
+    "subscribe",
+    "social media",
+    "call to action"
+  ],
+  "prompt": "A sleek, glowing text animation with 'Like and Follow' in a modern sans-serif font, set against a dark blue gradient background with subtle tech particles, 9:16 aspect ratio",
+  "use_pdf_assets": [],
+  "motion": {
+    "preset": "push_in",
+    "speed": 0.8
+  },
+  "overlay": [
+    {
+      "kind": "highlight",
+      "target": "center",
+      "strength": 0.6,
+      "extra": {}
+    }
+  ],
+  "asset_path": null
+}

@@ -103,8 +103,12 @@ def generate_visual_plan_for_segment(
             logger.debug(f"  [seg {segment.index}] 命中 plan 缓存: {text_cache_key[:12]}")
             return vp, plan_hash
 
-    # 调用 LLM
-    client = OpenAI()
+    # 调用 LLM（支持 DeepSeek / OpenAI 兼容接口）
+    from src.core.api_config import DEEPSEEK_API_KEY, DEEPSEEK_BASE_URL, DEEPSEEK_MODEL
+    _api_key = os.environ.get("DEEPSEEK_API_KEY", DEEPSEEK_API_KEY)
+    _base_url = DEEPSEEK_BASE_URL
+    _model = llm_model if llm_model not in ("gpt-4.1-mini", "gpt-4o-mini", None, "") else DEEPSEEK_MODEL
+    client = OpenAI(api_key=_api_key, base_url=_base_url)
     user_msg = USER_PROMPT_TEMPLATE.format(
         text=segment.text,
         duration=segment.duration,
@@ -114,7 +118,7 @@ def generate_visual_plan_for_segment(
 
     try:
         response = client.chat.completions.create(
-            model=llm_model,
+            model=_model,
             messages=[
                 {"role": "system", "content": SYSTEM_PROMPT},
                 {"role": "user", "content": user_msg},

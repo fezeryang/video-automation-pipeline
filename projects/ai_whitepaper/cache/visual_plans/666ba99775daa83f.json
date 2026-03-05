@@ -1,0 +1,23 @@
+{
+  "type": "ai_image",
+  "keywords": [
+    "AI video generation",
+    "music creation",
+    "digital art"
+  ],
+  "prompt": "A futuristic AI interface generating video clips and musical notes on a glowing screen, tech style, 9:16 aspect ratio",
+  "use_pdf_assets": [],
+  "motion": {
+    "preset": "soft_kenburns",
+    "speed": 0.8
+  },
+  "overlay": [
+    {
+      "kind": "highlight",
+      "target": "center",
+      "strength": 0.6,
+      "extra": {}
+    }
+  ],
+  "asset_path": null
+}

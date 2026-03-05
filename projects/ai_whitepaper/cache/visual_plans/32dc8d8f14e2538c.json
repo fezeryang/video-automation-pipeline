@@ -1,0 +1,23 @@
+{
+  "type": "ai_image",
+  "keywords": [
+    "technology revolution",
+    "digital transformation",
+    "future tech"
+  ],
+  "prompt": "A futuristic abstract scene with glowing circuits and light trails, representing technological advancement, in a clean and minimalist style.",
+  "use_pdf_assets": [],
+  "motion": {
+    "preset": "soft_kenburns",
+    "speed": 0.8
+  },
+  "overlay": [
+    {
+      "kind": "highlight",
+      "target": "center",
+      "strength": 0.6,
+      "extra": {}
+    }
+  ],
+  "asset_path": null
+}

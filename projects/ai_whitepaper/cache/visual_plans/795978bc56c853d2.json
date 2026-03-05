@@ -1,0 +1,23 @@
+{
+  "type": "ai_image",
+  "keywords": [
+    "AI technology",
+    "neural network",
+    "futuristic data visualization"
+  ],
+  "prompt": "A futuristic, glowing neural network with trillion-scale parameters, in a dark tech background, minimalist style, 9:16 aspect ratio",
+  "use_pdf_assets": [],
+  "motion": {
+    "preset": "soft_kenburns",
+    "speed": 0.8
+  },
+  "overlay": [
+    {
+      "kind": "highlight",
+      "target": "center",
+      "strength": 0.6,
+      "extra": {}
+    }
+  ],
+  "asset_path": null
+}

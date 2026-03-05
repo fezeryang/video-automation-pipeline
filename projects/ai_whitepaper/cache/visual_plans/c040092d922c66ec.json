@@ -1,0 +1,23 @@
+{
+  "type": "ai_image",
+  "keywords": [
+    "AI future",
+    "technology horizon",
+    "digital landscape"
+  ],
+  "prompt": "A futuristic digital landscape with glowing AI elements, abstract data streams, and a horizon line, in a minimalist tech style with blue and purple tones, 9:16 aspect ratio",
+  "use_pdf_assets": [],
+  "motion": {
+    "preset": "soft_kenburns",
+    "speed": 0.8
+  },
+  "overlay": [
+    {
+      "kind": "text",
+      "target": "center",
+      "strength": 0.6,
+      "extra": {}
+    }
+  ],
+  "asset_path": null
+}

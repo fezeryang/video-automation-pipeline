@@ -1,0 +1,23 @@
+{
+  "type": "ai_image",
+  "keywords": [
+    "future technology research institute",
+    "scientific report",
+    "digital presentation"
+  ],
+  "prompt": "A futuristic research institute with glowing holographic reports and data visualizations, tech style, 9:16 aspect ratio",
+  "use_pdf_assets": [],
+  "motion": {
+    "preset": "soft_kenburns",
+    "speed": 0.8
+  },
+  "overlay": [
+    {
+      "kind": "highlight",
+      "target": "center",
+      "strength": 0.6,
+      "extra": {}
+    }
+  ],
+  "asset_path": null
+}

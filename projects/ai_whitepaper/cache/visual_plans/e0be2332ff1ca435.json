@@ -1,0 +1,23 @@
+{
+  "type": "ai_image",
+  "keywords": [
+    "AI智能体",
+    "数字员工",
+    "自主规划"
+  ],
+  "prompt": "A futuristic digital employee with glowing circuits, autonomously planning tasks in a sleek tech environment, minimalist style, 9:16 aspect ratio",
+  "use_pdf_assets": [],
+  "motion": {
+    "preset": "soft_kenburns",
+    "speed": 0.8
+  },
+  "overlay": [
+    {
+      "kind": "highlight",
+      "target": "center",
+      "strength": 0.6,
+      "extra": {}
+    }
+  ],
+  "asset_path": null
+}

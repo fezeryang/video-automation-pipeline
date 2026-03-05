@@ -1,0 +1,23 @@
+{
+  "type": "ai_image",
+  "keywords": [
+    "technology ethics",
+    "digital security",
+    "abstract concept"
+  ],
+  "prompt": "A futuristic, abstract visual showing a glowing shield protecting a network of interconnected nodes, with a dark, ominous background, in a minimalist tech style",
+  "use_pdf_assets": [],
+  "motion": {
+    "preset": "soft_kenburns",
+    "speed": 0.8
+  },
+  "overlay": [
+    {
+      "kind": "highlight",
+      "target": "center",
+      "strength": 0.6,
+      "extra": {}
+    }
+  ],
+  "asset_path": null
+}

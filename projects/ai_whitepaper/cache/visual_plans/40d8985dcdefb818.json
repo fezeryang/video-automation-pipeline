@@ -1,0 +1,23 @@
+{
+  "type": "ai_image",
+  "keywords": [
+    "AI challenge",
+    "technology ethics",
+    "digital conflict"
+  ],
+  "prompt": "A futuristic abstract scene showing a glowing AI brain with dark cracks and shadows, representing challenges and risks, in a minimalist tech style with blue and black tones",
+  "use_pdf_assets": [],
+  "motion": {
+    "preset": "soft_kenburns",
+    "speed": 0.8
+  },
+  "overlay": [
+    {
+      "kind": "highlight",
+      "target": "center",
+      "strength": 0.6,
+      "extra": {}
+    }
+  ],
+  "asset_path": null
+}

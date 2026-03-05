@@ -1,0 +1,23 @@
+{
+  "type": "ai_image",
+  "keywords": [
+    "AI human collaboration",
+    "future technology",
+    "digital transformation"
+  ],
+  "prompt": "A futuristic scene showing a human and AI interface working together in harmony, with glowing digital elements and a sleek, minimalist design, in a 9:16 vertical format, tech-savvy style",
+  "use_pdf_assets": [],
+  "motion": {
+    "preset": "soft_kenburns",
+    "speed": 0.8
+  },
+  "overlay": [
+    {
+      "kind": "highlight",
+      "target": "center",
+      "strength": 0.6,
+      "extra": {}
+    }
+  ],
+  "asset_path": null
+}

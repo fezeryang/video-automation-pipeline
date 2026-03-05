@@ -1,0 +1,23 @@
+{
+  "type": "ai_image",
+  "keywords": [
+    "facial recognition",
+    "voice assistant",
+    "futuristic technology"
+  ],
+  "prompt": "A futuristic and abstract representation of facial recognition and voice assistant technology, with glowing lines and digital interfaces, in a clean, tech style for vertical 9:16 screen.",
+  "use_pdf_assets": [],
+  "motion": {
+    "preset": "soft_kenburns",
+    "speed": 0.8
+  },
+  "overlay": [
+    {
+      "kind": "highlight",
+      "target": "center",
+      "strength": 0.6,
+      "extra": {}
+    }
+  ],
+  "asset_path": null
+}

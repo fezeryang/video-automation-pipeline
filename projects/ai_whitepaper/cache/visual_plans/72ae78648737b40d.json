@@ -1,0 +1,23 @@
+{
+  "type": "ai_image",
+  "keywords": [
+    "ChatGPT",
+    "Sora",
+    "AI technology"
+  ],
+  "prompt": "A futuristic AI interface with glowing ChatGPT and Sora logos, digital particles flowing, cyberpunk style, 9:16 aspect ratio",
+  "use_pdf_assets": [],
+  "motion": {
+    "preset": "soft_kenburns",
+    "speed": 0.8
+  },
+  "overlay": [
+    {
+      "kind": "highlight",
+      "target": "center",
+      "strength": 0.6,
+      "extra": {}
+    }
+  ],
+  "asset_path": null
+}
