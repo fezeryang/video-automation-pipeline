@@ -1,24 +1,145 @@
 """
-Step 2：SRT → Manifest（分段工程清单）生成
+Step 2：SRT → Manifest 生成（v2）
 
-将 subtitle.srt 解析为 manifest.json，每段记录：
-- 时间范围、文本、音频引用、segment_id（稳定哈希）
-- visual_plan（初始为 null，Step 3 填充）
-- render_ref（初始 pending）
+关键变更：
+  - Segment 标识策略升级为 content_key + occurrence_index
+  - segment_key = content_key + '#' + occurrence_index
+  - 不使用 start_time 作为主键
+  - 支持短字幕合并（< min_duration）和长字幕拆分（> max_duration）
 """
 from __future__ import annotations
-from pathlib import Path
-from typing import List, Optional
+import re
+import os
+from typing import List, Optional, Dict
 from datetime import datetime
 
-from src.core.models import (
-    Manifest, Segment, AudioRef, GlobalStyle, SRTEntry
-)
-from src.core.config import ProjectConfig, BuildParams
-from src.utils.srt_utils import parse_srt
+from src.core.models import Manifest, Segment, AudioRef, GlobalStyle
+from src.utils.srt_utils import parse_srt, SRTEntry
 from src.utils.logger import get_logger
 
 logger = get_logger("step2_manifest")
+
+# 默认时长限制
+DEFAULT_MIN_DURATION = 1.5   # 秒：低于此值自动合并到前/后段
+DEFAULT_MAX_DURATION = 8.0   # 秒：超过此值自动拆段
+
+
+def _assign_occurrence_index(entries: List[SRTEntry]) -> List[Dict]:
+    """
+    为每个 SRT 条目分配 occurrence_index（同 content_key 的第几次出现）。
+    返回 [{entry, content_key, occurrence_index}, ...]
+    """
+    count: Dict[str, int] = {}
+    result = []
+    for entry in entries:
+        ck = Segment.compute_content_key(entry.text)
+        count[ck] = count.get(ck, 0) + 1
+        result.append({
+            "entry": entry,
+            "content_key": ck,
+            "occurrence_index": count[ck],
+        })
+    return result
+
+
+def _merge_short_entries(items: List[Dict], min_duration: float) -> List[Dict]:
+    """
+    合并过短的条目（< min_duration）到相邻段。
+    合并规则：优先合并到前一段；若是第一段则合并到后一段。
+    """
+    if not items:
+        return items
+
+    merged = []
+    i = 0
+    while i < len(items):
+        item = items[i]
+        entry = item["entry"]
+        duration = entry.end - entry.start
+
+        if duration < min_duration and len(items) > 1:
+            if merged:
+                # 合并到前一段
+                prev = merged[-1]
+                prev_entry = prev["entry"]
+                prev_entry.end = entry.end
+                prev_entry.text = prev_entry.text + " " + entry.text
+                prev["content_key"] = Segment.compute_content_key(prev_entry.text)
+                logger.debug(f"  合并短段 [{entry.text[:20]}] → 前一段")
+            elif i + 1 < len(items):
+                # 合并到后一段
+                next_item = items[i + 1]
+                next_entry = next_item["entry"]
+                next_entry.start = entry.start
+                next_entry.text = entry.text + " " + next_entry.text
+                next_item["content_key"] = Segment.compute_content_key(next_entry.text)
+                logger.debug(f"  合并短段 [{entry.text[:20]}] → 后一段")
+        else:
+            merged.append(item)
+        i += 1
+
+    return merged
+
+
+def _split_long_entries(items: List[Dict], max_duration: float) -> List[Dict]:
+    """
+    拆分过长的条目（> max_duration）。
+    """
+    result = []
+    for item in items:
+        entry = item["entry"]
+        duration = entry.end - entry.start
+
+        if duration <= max_duration:
+            result.append(item)
+            continue
+
+        # 尝试按标点分割
+        parts = re.split(r'([，。！？,!?;；])', entry.text)
+        sentences = []
+        buf = ""
+        for p in parts:
+            buf += p
+            if re.match(r'[，。！？,!?;；]', p) and buf.strip():
+                sentences.append(buf.strip())
+                buf = ""
+        if buf.strip():
+            sentences.append(buf.strip())
+
+        if len(sentences) >= 2:
+            n = len(sentences)
+            seg_dur = duration / n
+            for j, sent in enumerate(sentences):
+                new_entry = SRTEntry(
+                    index=entry.index,
+                    start=round(entry.start + j * seg_dur, 3),
+                    end=round(entry.start + (j + 1) * seg_dur, 3),
+                    text=sent,
+                )
+                ck = Segment.compute_content_key(sent)
+                result.append({"entry": new_entry, "content_key": ck, "occurrence_index": 0})
+            logger.debug(f"  拆分长段 [{entry.text[:20]}...] → {n} 段")
+        else:
+            n = max(2, int(duration / max_duration) + 1)
+            seg_dur = duration / n
+            for j in range(n):
+                new_entry = SRTEntry(
+                    index=entry.index,
+                    start=round(entry.start + j * seg_dur, 3),
+                    end=round(entry.start + (j + 1) * seg_dur, 3),
+                    text=entry.text if j == 0 else f"[{j+1}]",
+                )
+                ck = Segment.compute_content_key(new_entry.text)
+                result.append({"entry": new_entry, "content_key": ck, "occurrence_index": 0})
+
+    # 重新分配 occurrence_index
+    count: Dict[str, int] = {}
+    for item in result:
+        ck = item["content_key"]
+        count[ck] = count.get(ck, 0) + 1
+        item["occurrence_index"] = count[ck]
+
+    return result
 
 
 def srt_to_manifest(
@@ -26,90 +147,97 @@ def srt_to_manifest(
     audio_path: str,
     project_id: str,
     global_style: Optional[GlobalStyle] = None,
+    min_duration: float = DEFAULT_MIN_DURATION,
+    max_duration: float = DEFAULT_MAX_DURATION,
 ) -> Manifest:
     """
-    将 SRT 文件转换为 Manifest 对象。
-
-    :param srt_path: SRT 文件路径
-    :param audio_path: 整段音频路径（用于 audio_ref）
-    :param project_id: 项目 ID
-    :param global_style: 全局样式配置
-    :return: Manifest 对象
+    将 SRT 文件解析为 Manifest（v2，使用 segment_key 策略）。
     """
-    entries: List[SRTEntry] = parse_srt(srt_path)
+    if global_style is None:
+        global_style = GlobalStyle()
+
+    logger.info("=" * 50)
+    logger.info("Step 2: SRT → Manifest 生成 (v2)")
+    logger.info(f"  SRT: {srt_path}")
+    logger.info(f"  音频: {audio_path}")
+    logger.info("=" * 50)
+
+    entries = parse_srt(srt_path)
     if not entries:
         raise ValueError(f"SRT 文件为空或解析失败: {srt_path}")
+    logger.info(f"  解析 SRT: {len(entries)} 条")
 
-    style = global_style or GlobalStyle()
+    items = _assign_occurrence_index(entries)
+    items = _merge_short_entries(items, min_duration)
+    logger.info(f"  合并短段后: {len(items)} 条")
+    items = _split_long_entries(items, max_duration)
+    logger.info(f"  拆分长段后: {len(items)} 条")
+
     segments: List[Segment] = []
+    for idx, item in enumerate(items, start=1):
+        entry = item["entry"]
+        content_key = item["content_key"]
+        occurrence_index = item["occurrence_index"]
+        segment_key = Segment.compute_segment_key(content_key, occurrence_index)
 
-    for entry in entries:
-        seg_id = Segment.compute_id(entry.text, entry.start)
-        audio_ref = AudioRef(
-            type="full",
-            path=audio_path,
-            trim_start=entry.start,
-            trim_end=entry.end,
-        )
         seg = Segment(
-            segment_id=seg_id,
-            index=entry.index,
+            segment_key=segment_key,
+            content_key=content_key,
+            index=idx,
             start=entry.start,
             end=entry.end,
-            duration=entry.duration,
+            duration=round(entry.end - entry.start, 3),
             text=entry.text,
-            audio_ref=audio_ref,
+            audio_ref=AudioRef(
+                type="full",
+                path=audio_path,
+                trim_start=entry.start,
+                trim_end=entry.end,
+            ),
         )
         segments.append(seg)
+        logger.debug(
+            f"  Segment [{idx:03d}] key={segment_key[:20]} "
+            f"{entry.start:.2f}→{entry.end:.2f}s '{entry.text[:30]}'"
+        )
 
     manifest = Manifest(
         project_id=project_id,
-        version=datetime.utcnow().isoformat() + "Z",
-        global_style=style,
+        build_id=datetime.utcnow().isoformat() + "Z",
+        global_style=global_style,
         segments=segments,
         audio_path=audio_path,
+        build_status="pending",
     )
 
-    logger.info(f"Manifest 生成完成: {len(segments)} 段, project_id={project_id}")
+    logger.info(f"  生成 Manifest: {len(segments)} 段")
+    if segments:
+        total_dur = segments[-1].end - segments[0].start
+        avg_dur = sum(s.duration for s in segments) / len(segments)
+        logger.info(f"  总时长: {total_dur:.1f}s，平均段时长: {avg_dur:.2f}s")
+
     return manifest
 
 
 def run_step2(
     srt_path: str,
     audio_path: str,
-    output_manifest: str,
     project_id: str,
+    output_manifest: str,
     global_style: Optional[GlobalStyle] = None,
+    min_duration: float = DEFAULT_MIN_DURATION,
+    max_duration: float = DEFAULT_MAX_DURATION,
 ) -> Manifest:
-    """
-    执行 Step 2：SRT → Manifest
-
-    :param srt_path: 输入 SRT 路径
-    :param audio_path: 整段音频路径
-    :param output_manifest: 输出 manifest.json 路径
-    :param project_id: 项目 ID
-    :param global_style: 全局样式（可选）
-    :return: Manifest 对象
-    """
-    logger.info("=" * 50)
-    logger.info("Step 2: SRT → Manifest 生成")
-    logger.info(f"  SRT: {srt_path}")
-    logger.info(f"  音频: {audio_path}")
-    logger.info(f"  输出: {output_manifest}")
-    logger.info("=" * 50)
-
-    manifest = srt_to_manifest(srt_path, audio_path, project_id, global_style)
-
-    Path(output_manifest).parent.mkdir(parents=True, exist_ok=True)
+    """Step 2 完整执行：SRT → Manifest，并保存到文件。"""
+    manifest = srt_to_manifest(
+        srt_path=srt_path,
+        audio_path=audio_path,
+        project_id=project_id,
+        global_style=global_style,
+        min_duration=min_duration,
+        max_duration=max_duration,
+    )
+    os.makedirs(os.path.dirname(output_manifest), exist_ok=True)
     manifest.save(output_manifest)
-    logger.info(f"Manifest 已保存: {output_manifest}")
-
-    # 打印摘要
-    logger.info(f"  总段数: {len(manifest.segments)}")
-    if manifest.segments:
-        total_dur = manifest.segments[-1].end - manifest.segments[0].start
-        logger.info(f"  总时长: {total_dur:.1f}s ({total_dur/60:.1f} 分钟)")
-        avg_dur = sum(s.duration for s in manifest.segments) / len(manifest.segments)
-        logger.info(f"  平均段时长: {avg_dur:.2f}s")
-
+    logger.info(f"  Manifest 已保存: {output_manifest}")
     return manifest

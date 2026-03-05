@@ -1,38 +1,60 @@
 """
-Step 4：素材执行（检索/生成/复用）
+Step 4：素材执行（检索/生成/复用，v2）
 
-按照 visual_plan 为每段获取可渲染素材：
-优先级：PDF 图表 > 自有素材库 > AI 生成图片 > 通用模板
+关键变更：
+  - 缓存路径：assets/generated/{content_key}_{plan_hash}.{ext}
+  - 命中条件：同 content_key 且 plan_hash 相同 → 素材复用
+  - asset_refs 改为 List[AssetRef]，含 asset_hash（用于 render_hash 计算）
+  - 支持只处理指定 segment_keys（增量更新时只处理 need_new_assets）
 
-支持缓存：plan_hash 不变则直接复用已生成素材。
+优先级：PDF 图表 > 自有素材库 > AI 生成图片 > 通用模板兜底
 """
 from __future__ import annotations
 import os
 import hashlib
-import json
 import shutil
 from pathlib import Path
-from typing import List, Optional, Dict
+from typing import List, Optional, Tuple
 
 from openai import OpenAI
 
-from src.core.models import Manifest, Segment, VisualPlan
+from src.core.models import Manifest, Segment, VisualPlan, AssetRef
 from src.utils.logger import get_logger
 
 logger = get_logger("step4_assets")
 
 
-# ─────────────────────────────────────────────
-# 素材缓存 key
-# ─────────────────────────────────────────────
-def _asset_cache_key(segment_id: str, vp: VisualPlan, style_version: str) -> str:
-    plan_str = json.dumps(vp.to_dict(), sort_keys=True)
-    raw = f"{segment_id}|{plan_str}|{style_version}"
-    return hashlib.md5(raw.encode()).hexdigest()[:16]
+def _file_hash(path: str) -> str:
+    """计算文件内容哈希（用于 asset_hash）"""
+    h = hashlib.md5()
+    try:
+        with open(path, "rb") as f:
+            for chunk in iter(lambda: f.read(65536), b""):
+                h.update(chunk)
+        return h.hexdigest()[:12]
+    except Exception:
+        return "000000000000"
+
+
+def _asset_cache_path(generated_dir: str, content_key: str, plan_hash: str, ext: str = "png") -> str:
+    """返回素材缓存路径：assets/generated/{content_key}_{plan_hash}.{ext}"""
+    return os.path.join(generated_dir, f"{content_key}_{plan_hash}.{ext}")
+
+
+def _find_cached_asset(generated_dir: str, content_key: str, plan_hash: str) -> Optional[str]:
+    """
+    检查素材缓存：同 content_key 且 plan_hash 相同 → 命中
+    返回已存在的缓存文件路径，否则返回 None
+    """
+    for ext in ("png", "jpg", "jpeg", "mp4"):
+        path = _asset_cache_path(generated_dir, content_key, plan_hash, ext)
+        if os.path.exists(path):
+            return path
+    return None
 
 
 # ─────────────────────────────────────────────
-# 1. PDF 图表素材（直接复用抽取的图片）
+# 1. PDF 图表素材
 # ─────────────────────────────────────────────
 def resolve_pdf_asset(vp: VisualPlan, project_root: str) -> Optional[str]:
     """从 visual_plan.use_pdf_assets 中找到对应图片"""
@@ -51,8 +73,6 @@ def search_library_asset(keywords: List[str], library_dir: str) -> Optional[str]
     lib = Path(library_dir)
     if not lib.exists():
         return None
-
-    # 简单实现：按文件名关键词匹配
     for kw in keywords:
         kw_lower = kw.lower()
         for ext in ("*.jpg", "*.jpeg", "*.png", "*.mp4", "*.mov"):
@@ -84,7 +104,6 @@ def generate_ai_image(
             n=1,
         )
         image_url = response.data[0].url
-        # 下载图片
         img_data = requests.get(image_url, timeout=30).content
         Path(output_path).parent.mkdir(parents=True, exist_ok=True)
         with open(output_path, "wb") as f:
@@ -97,44 +116,33 @@ def generate_ai_image(
 
 
 # ─────────────────────────────────────────────
-# 4. 通用模板兜底（纯色背景图）
+# 4. 通用模板兜底
 # ─────────────────────────────────────────────
 def generate_template_asset(
     output_path: str,
     width: int = 1080,
     height: int = 1920,
-    bg_color: str = "#0a0a1a",
     text: str = "",
 ) -> str:
-    """生成通用背景图（深色渐变，可选文字）"""
+    """生成通用背景图（深色渐变）"""
     try:
-        from PIL import Image, ImageDraw, ImageFont
-        import numpy as np
-
-        # 创建渐变背景
+        from PIL import Image, ImageDraw
         img = Image.new("RGB", (width, height), color=(10, 10, 26))
         draw = ImageDraw.Draw(img)
-
-        # 渐变效果（从深蓝到深紫）
         for y in range(height):
             ratio = y / height
             r = int(10 + ratio * 20)
             g = int(10 + ratio * 5)
             b = int(26 + ratio * 40)
             draw.line([(0, y), (width, y)], fill=(r, g, b))
-
-        # 添加轻微网格纹理
         for x in range(0, width, 80):
-            draw.line([(x, 0), (x, height)], fill=(255, 255, 255, 10), width=1)
+            draw.line([(x, 0), (x, height)], fill=(30, 30, 50), width=1)
         for y in range(0, height, 80):
-            draw.line([(0, y), (width, y)], fill=(255, 255, 255, 10), width=1)
-
+            draw.line([(0, y), (width, y)], fill=(30, 30, 50), width=1)
         Path(output_path).parent.mkdir(parents=True, exist_ok=True)
         img.save(output_path, "PNG")
         return output_path
-
     except ImportError:
-        # Pillow 不可用，创建纯色图片
         import subprocess
         Path(output_path).parent.mkdir(parents=True, exist_ok=True)
         cmd = (
@@ -153,76 +161,89 @@ def resolve_asset_for_segment(
     project_root: str,
     generated_dir: str,
     library_dir: str,
-    cache_dir: str,
-    style_version: str = "v1",
     enable_ai_image: bool = True,
-    resolution: tuple = (1080, 1920),
-) -> str:
+    resolution: Tuple[int, int] = (1080, 1920),
+) -> Segment:
     """
-    为单个 Segment 解析素材，返回素材文件路径。
+    为单个 Segment 解析素材，更新 segment.asset_refs 和 segment.visual_plan.asset_path。
+
+    缓存策略：
+      - 缓存路径：assets/generated/{content_key}_{plan_hash}.{ext}
+      - 命中条件：同 content_key 且 plan_hash 相同 → 直接复用
 
     优先级：PDF 图表 > 素材库 > AI 图片 > 通用模板
     """
     vp = segment.visual_plan
-    if vp is None:
-        logger.warning(f"  [seg {segment.index}] 无 visual_plan，使用模板")
-        vp_type = "template"
-    else:
-        vp_type = vp.type
+    plan_hash = segment.plan_hash or "nohash"
+    content_key = segment.content_key
 
-    # 缓存 key
-    cache_key = _asset_cache_key(segment.segment_id, vp, style_version) if vp else segment.segment_id
-    cached_path = Path(generated_dir) / f"{segment.segment_id}_{cache_key}.png"
-
-    if cached_path.exists():
-        logger.debug(f"  [seg {segment.index}] 素材缓存命中: {cached_path}")
+    # ── 缓存检查 ──
+    cached = _find_cached_asset(generated_dir, content_key, plan_hash)
+    if cached:
+        logger.debug(f"  [seg {segment.index}] 素材缓存命中: {os.path.basename(cached)}")
+        asset_hash = _file_hash(cached)
         if vp:
-            vp.asset_path = str(cached_path)
-        return str(cached_path)
+            vp.asset_path = cached
+        segment.asset_refs = [AssetRef(kind="cached", path=cached, asset_hash=asset_hash)]
+        return segment
 
     asset_path = None
+    vp_type = vp.type if vp else "template"
 
     # 1. PDF 图表
     if vp_type == "pdf_chart" and vp:
         asset_path = resolve_pdf_asset(vp, project_root)
         if asset_path:
-            logger.info(f"  [seg {segment.index}] 使用 PDF 图表: {asset_path}")
+            logger.info(f"  [seg {segment.index}] 使用 PDF 图表: {os.path.basename(asset_path)}")
 
     # 2. 素材库
     if not asset_path and vp and vp.keywords:
         asset_path = search_library_asset(vp.keywords, library_dir)
         if asset_path:
-            logger.info(f"  [seg {segment.index}] 使用素材库: {asset_path}")
+            logger.info(f"  [seg {segment.index}] 使用素材库: {os.path.basename(asset_path)}")
 
     # 3. AI 图片生成
-    if not asset_path and enable_ai_image and vp and vp.prompt and vp_type == "ai_image":
-        ai_output = str(cached_path).replace(".png", "_ai.png")
+    if not asset_path and enable_ai_image and vp and vp.prompt and vp_type in ("ai_image", "broll"):
+        ai_size = f"{resolution[0]}x{resolution[1]}"
+        ai_output = _asset_cache_path(generated_dir, content_key, plan_hash, "png")
         asset_path = generate_ai_image(
             prompt=vp.prompt,
             output_path=ai_output,
-            size=f"{resolution[0]}x{resolution[1]}",
+            size=ai_size,
         )
 
     # 4. 通用模板兜底
     if not asset_path:
         logger.info(f"  [seg {segment.index}] 使用通用模板背景")
+        template_path = _asset_cache_path(generated_dir, content_key, plan_hash, "png")
         asset_path = generate_template_asset(
-            output_path=str(cached_path),
+            output_path=template_path,
             width=resolution[0],
             height=resolution[1],
             text=segment.text,
         )
 
-    # 复制到缓存路径（统一命名）
-    if asset_path and asset_path != str(cached_path):
-        shutil.copy2(asset_path, str(cached_path))
-        asset_path = str(cached_path)
+    # ── 统一复制到缓存路径 ──
+    cache_path = _asset_cache_path(generated_dir, content_key, plan_hash, "png")
+    if asset_path and asset_path != cache_path:
+        os.makedirs(generated_dir, exist_ok=True)
+        shutil.copy2(asset_path, cache_path)
+        asset_path = cache_path
+
+    # 计算 asset_hash
+    asset_hash = _file_hash(asset_path) if asset_path else "000000000000"
 
     if vp:
         vp.asset_path = asset_path
-    segment.asset_refs = [asset_path] if asset_path else []
+    segment.asset_refs = [
+        AssetRef(
+            kind=vp_type if vp else "template",
+            path=asset_path or "",
+            asset_hash=asset_hash,
+        )
+    ]
 
-    return asset_path or str(cached_path)
+    return segment
 
 
 # ─────────────────────────────────────────────
@@ -232,33 +253,33 @@ def run_step4(
     manifest: Manifest,
     output_manifest: str,
     project_root: str,
-    target_segment_ids: Optional[List[str]] = None,
+    target_segment_keys: Optional[List[str]] = None,
     enable_ai_image: bool = True,
 ) -> Manifest:
     """
-    执行 Step 4：为所有 Segment 解析素材
+    执行 Step 4：为 Segment 解析素材（v2）
 
     :param manifest: 输入 Manifest
     :param output_manifest: 更新后 manifest.json 路径
     :param project_root: 项目根目录
-    :param target_segment_ids: 只处理这些 segment_id（None=全部）
+    :param target_segment_keys: 只处理这些 segment_key（None=全部）
     :param enable_ai_image: 是否启用 AI 图片生成
     :return: 更新后的 Manifest
     """
     logger.info("=" * 50)
-    logger.info("Step 4: 素材执行（检索/生成/复用）")
+    logger.info("Step 4: 素材执行（检索/生成/复用，v2）")
 
     generated_dir = str(Path(project_root) / "assets" / "generated")
     library_dir = str(Path(project_root) / "assets" / "library")
-    cache_dir = str(Path(project_root) / "cache" / "search")
-    style_version = manifest.global_style.style_version
     resolution = (manifest.global_style.resolution_w, manifest.global_style.resolution_h)
 
-    target_ids = set(target_segment_ids) if target_segment_ids else None
+    target_keys = set(target_segment_keys) if target_segment_keys else None
     processed = 0
+    skipped = 0
 
     for seg in manifest.segments:
-        if target_ids and seg.segment_id not in target_ids:
+        if target_keys and seg.segment_key not in target_keys:
+            skipped += 1
             continue
 
         logger.info(f"  处理素材 [{seg.index}/{len(manifest.segments)}]: {seg.text[:30]}...")
@@ -267,16 +288,14 @@ def run_step4(
             project_root=project_root,
             generated_dir=generated_dir,
             library_dir=library_dir,
-            cache_dir=cache_dir,
-            style_version=style_version,
             enable_ai_image=enable_ai_image,
             resolution=resolution,
         )
         processed += 1
 
-    logger.info(f"Step 4 完成: 处理 {processed} 段素材")
+    logger.info(f"Step 4 完成: 处理 {processed} 段素材，跳过 {skipped} 段")
 
-    Path(output_manifest).parent.mkdir(parents=True, exist_ok=True)
+    os.makedirs(os.path.dirname(output_manifest), exist_ok=True)
     manifest.save(output_manifest)
     logger.info(f"Manifest 已更新: {output_manifest}")
 

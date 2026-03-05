@@ -1,267 +1,399 @@
 #!/usr/bin/env python3
 """
-增量构建入口：build_incremental.py
+增量构建入口（v2）
 
-当字幕（SRT）或脚本发生变更时，只重建受影响的段落：
-  1. 解析新 SRT → 生成新 Manifest
-  2. Diff 新旧 Manifest → 找出 added/changed 段
-  3. 只对 changed 段执行 Step 3-5
-  4. 复用 unchanged 段的产物
-  5. 重新拼接 final.mp4
+功能：
+  1. 对比新旧 manifest.json，使用分级 Diff 引擎识别变更类型
+  2. 根据变更类型精确触发：
+     - TEXT/ADDED  → 重做 visual_plan + 素材 + 渲染
+     - TIMING      → 复用素材，只重渲
+     - STYLE       → 复用素材，只重渲
+     - UNCHANGED   → 直接复用旧产物
+  3. 重新拼接 final.mp4
+  4. 支持 --full-rebuild 强制全量重建
 
-用法：
-  # 修改了 subtitle.srt 后执行增量更新
-  python build_incremental.py --project ./projects/demo
+伪 API 接口（可被外部调用）：
+  from build_incremental import incremental_build, IncrementalBuildResult
+  result = incremental_build(
+      project_root="./projects/my_video",
+      new_srt_path="./projects/my_video/input/subtitle_v2.srt",
+      dry_run=False,
+      full_rebuild=False,
+  )
 
-  # 指定新的 SRT 文件
-  python build_incremental.py --project ./projects/demo --new-srt build/subtitle_v2.srt
-
-  # 强制重建所有段（等同于全量构建）
-  python build_incremental.py --project ./projects/demo --force-all
+使用方式：
+  python3.11 build_incremental.py --project ./projects/my_video
+  python3.11 build_incremental.py --project ./projects/my_video --dry-run
+  python3.11 build_incremental.py --project ./projects/my_video --full-rebuild
+  python3.11 build_incremental.py --project ./projects/my_video --new-srt input/subtitle_v2.srt
+  python3.11 build_incremental.py --project ./projects/my_video --json
 """
-import sys
-import os
+from __future__ import annotations
 import argparse
+import json
+import os
+import sys
 import shutil
+from dataclasses import dataclass, field
 from pathlib import Path
-from datetime import datetime
+from typing import Optional, Dict, Any, List
 
+# 确保项目根目录在 Python 路径中
 sys.path.insert(0, str(Path(__file__).parent))
 
-from src.core.config import ProjectConfig, GlobalStyle
-from src.core.models import Manifest
-from src.core.diff_engine import compute_diff, apply_diff_to_new_manifest, get_segments_to_rebuild
+from src.core.models import Manifest, DiffResult, GlobalStyle
+from src.core.diff_engine import (
+    compute_diff, apply_diff, get_segments_to_rebuild, print_diff_summary
+)
+from src.steps.step2_manifest import run_step2
+from src.steps.step3_visual_plan import run_step3
+from src.steps.step4_assets import run_step4
+from src.steps.step5_render import run_step5
+from src.steps.step6_concat import run_step6
 from src.utils.logger import get_logger
 
-
-def parse_args():
-    parser = argparse.ArgumentParser(
-        description="视频自动化生产工作流 - 增量构建",
-        formatter_class=argparse.RawDescriptionHelpFormatter,
-    )
-    parser.add_argument(
-        "--project", "-p",
-        required=True,
-        help="项目根目录路径",
-    )
-    parser.add_argument(
-        "--new-srt",
-        default=None,
-        help="新的 SRT 文件路径（默认使用 build/subtitle.srt）",
-    )
-    parser.add_argument(
-        "--old-manifest",
-        default=None,
-        help="旧版本 manifest.json 路径（默认自动查找）",
-    )
-    parser.add_argument(
-        "--force-all",
-        action="store_true",
-        help="强制重建所有段（忽略缓存）",
-    )
-    parser.add_argument(
-        "--skip-visual-plan",
-        action="store_true",
-        help="跳过 Visual Plan 更新",
-    )
-    parser.add_argument(
-        "--no-ai-image",
-        action="store_true",
-        help="禁用 AI 图片生成",
-    )
-    parser.add_argument(
-        "--bgm",
-        default=None,
-        help="BGM 文件路径（可选）",
-    )
-    parser.add_argument(
-        "--llm-model",
-        default="gpt-4.1-mini",
-        help="LLM 模型",
-    )
-    parser.add_argument(
-        "--dry-run",
-        action="store_true",
-        help="只显示 diff 结果，不实际执行构建",
-    )
-    return parser.parse_args()
+logger = get_logger("build_incremental")
 
 
-def backup_manifest(manifest_path: str) -> str:
-    """备份旧 manifest，返回备份路径"""
-    p = Path(manifest_path)
-    ts = datetime.now().strftime("%Y%m%d_%H%M%S")
-    backup_path = str(p.parent / f"manifest_backup_{ts}.json")
-    if p.exists():
-        shutil.copy2(str(p), backup_path)
-    return backup_path
+# ─────────────────────────────────────────────
+# 增量构建结果（伪 API 返回值）
+# ─────────────────────────────────────────────
+@dataclass
+class IncrementalBuildResult:
+    success: bool
+    project_root: str
+    diff: Optional[DiffResult] = None
+    final_video: Optional[str] = None
+    rerendered_count: int = 0
+    reused_count: int = 0
+    total_segments: int = 0
+    dry_run: bool = False
+    error: Optional[str] = None
+    details: Dict[str, Any] = field(default_factory=dict)
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "success": self.success,
+            "project_root": self.project_root,
+            "final_video": self.final_video,
+            "rerendered_count": self.rerendered_count,
+            "reused_count": self.reused_count,
+            "total_segments": self.total_segments,
+            "dry_run": self.dry_run,
+            "error": self.error,
+            "diff_summary": self.diff.to_dict() if self.diff else None,
+            "details": self.details,
+        }
 
 
-def main():
-    args = parse_args()
+# ─────────────────────────────────────────────
+# 项目路径管理
+# ─────────────────────────────────────────────
+class ProjectPaths:
+    def __init__(self, project_root: str):
+        self.root = Path(project_root)
+        self.input = self.root / "input"
+        self.build = self.root / "build"
+        self.render = self.root / "render"
+        self.segments = self.render / "segments"
+        self.assets_generated = self.root / "assets" / "generated"
+        self.assets_library = self.root / "assets" / "library"
+        self.cache_plans = self.root / "cache" / "plans"
+        self.logs = self.root / "logs"
 
-    project_root = str(Path(args.project).resolve())
-    project_id = Path(project_root).name
+        # 关键文件
+        self.manifest_current = self.build / "manifest.json"
+        self.manifest_new = self.build / "manifest_new.json"
+        self.manifest_backup = self.build / "manifest_prev.json"
+        self.diff_report = self.build / "diff_report.json"
+        self.final_video = self.render / "final.mp4"
 
-    cfg = ProjectConfig(project_root=project_root, project_id=project_id)
-    cfg.ensure_dirs()
+    def ensure_dirs(self):
+        for d in [self.build, self.render, self.segments,
+                  self.assets_generated, self.assets_library,
+                  self.cache_plans, self.logs]:
+            d.mkdir(parents=True, exist_ok=True)
 
-    logger = get_logger("build_incremental", log_dir=str(cfg.logs_dir))
+    def find_audio(self) -> Optional[str]:
+        for ext in ("*.mp3", "*.wav", "*.m4a", "*.aac"):
+            for f in self.input.glob(ext):
+                return str(f)
+        return None
+
+    def find_srt(self) -> Optional[str]:
+        # 优先 build/ 下的 subtitle.srt，其次 input/ 下
+        for candidate in [self.build / "subtitle.srt", *self.input.glob("*.srt")]:
+            if Path(candidate).exists():
+                return str(candidate)
+        return None
+
+
+# ─────────────────────────────────────────────
+# 核心增量构建逻辑（伪 API）
+# ─────────────────────────────────────────────
+def incremental_build(
+    project_root: str,
+    new_srt_path: Optional[str] = None,
+    dry_run: bool = False,
+    full_rebuild: bool = False,
+    enable_ai_image: bool = True,
+    llm_model: str = "gpt-4.1-mini",
+) -> IncrementalBuildResult:
+    """
+    增量构建主函数（伪 API 接口）。
+
+    :param project_root: 项目根目录
+    :param new_srt_path: 新版 SRT 文件路径（None=自动查找）
+    :param dry_run: 只分析 diff，不实际执行
+    :param full_rebuild: 强制全量重建（忽略所有缓存）
+    :param enable_ai_image: 是否启用 AI 图片生成
+    :param llm_model: LLM 模型名
+    :return: IncrementalBuildResult
+    """
+    paths = ProjectPaths(project_root)
+    paths.ensure_dirs()
+
     logger.info("=" * 60)
-    logger.info(f"开始增量构建: project_id={project_id}")
-    logger.info(f"时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+    logger.info(f"增量构建 v2: {project_root}")
+    logger.info(f"  dry_run={dry_run}, full_rebuild={full_rebuild}")
     logger.info("=" * 60)
 
-    # ─────────────────────────────────────────
-    # 加载旧 Manifest
-    # ─────────────────────────────────────────
-    old_manifest_path = args.old_manifest or str(cfg.manifest_json)
-    if not Path(old_manifest_path).exists():
-        logger.error(f"旧 Manifest 不存在: {old_manifest_path}")
-        logger.error("请先执行全量构建: python build.py --project <project>")
-        sys.exit(1)
+    # ── 1. 检查旧 manifest ──
+    has_old_manifest = paths.manifest_current.exists()
+    if not has_old_manifest:
+        logger.warning("未找到旧 manifest.json，将执行全量构建")
+        full_rebuild = True
 
-    old_manifest = Manifest.load(old_manifest_path)
-    logger.info(f"加载旧 Manifest: {old_manifest_path} ({len(old_manifest.segments)} 段)")
+    # ── 2. 确定 SRT 路径 ──
+    srt_path = new_srt_path or paths.find_srt()
+    if not srt_path or not Path(srt_path).exists():
+        return IncrementalBuildResult(
+            success=False,
+            project_root=project_root,
+            error=f"未找到 SRT 文件: {srt_path}",
+        )
 
-    # 备份旧 manifest
-    backup_path = backup_manifest(old_manifest_path)
-    logger.info(f"旧 Manifest 已备份: {backup_path}")
+    # ── 3. 确定音频路径 ──
+    audio_path = paths.find_audio()
+    if not audio_path:
+        return IncrementalBuildResult(
+            success=False,
+            project_root=project_root,
+            error="未找到音频文件（支持 mp3/wav/m4a/aac）",
+        )
 
-    # ─────────────────────────────────────────
-    # 解析新 SRT → 生成新 Manifest
-    # ─────────────────────────────────────────
-    new_srt_path = args.new_srt or str(cfg.subtitle_srt)
-    if not Path(new_srt_path).exists():
-        logger.error(f"SRT 文件不存在: {new_srt_path}")
-        sys.exit(1)
+    # ── 4. 加载旧 manifest ──
+    old_manifest = None
+    if has_old_manifest and not full_rebuild:
+        try:
+            old_manifest = Manifest.load(str(paths.manifest_current))
+            shutil.copy2(str(paths.manifest_current), str(paths.manifest_backup))
+            logger.info(f"  已加载旧 manifest: {len(old_manifest.segments)} 段")
+        except Exception as e:
+            logger.warning(f"  旧 manifest 加载失败: {e}，将执行全量构建")
+            old_manifest = None
+            full_rebuild = True
 
-    logger.info(f"使用新 SRT: {new_srt_path}")
+    # ── 5. 生成新 manifest（Step 2）──
+    project_id = paths.root.name
+    global_style = old_manifest.global_style if old_manifest else GlobalStyle()
 
-    from src.steps.step2_manifest import srt_to_manifest
-    new_manifest = srt_to_manifest(
-        srt_path=new_srt_path,
-        audio_path=old_manifest.audio_path,
+    new_manifest = run_step2(
+        srt_path=srt_path,
+        audio_path=audio_path,
         project_id=project_id,
-        global_style=old_manifest.global_style,
+        output_manifest=str(paths.manifest_new),
+        global_style=global_style,
     )
 
-    # ─────────────────────────────────────────
-    # Diff 计算
-    # ─────────────────────────────────────────
-    diff = compute_diff(old_manifest, new_manifest)
-    diff.save(str(cfg.diff_json))
-    logger.info(f"Diff 已保存: {cfg.diff_json}")
-
-    # 打印 diff 摘要
-    logger.info(f"\n{'='*40}")
-    logger.info(f"Diff 摘要:")
-    logger.info(f"  新增段落: {len(diff.added)}")
-    logger.info(f"  删除段落: {len(diff.removed)}")
-    logger.info(f"  变更段落: {len(diff.changed)}")
-    logger.info(f"  未变段落: {len(diff.unchanged)} (可复用)")
-    logger.info(f"{'='*40}\n")
-
-    if args.dry_run:
-        logger.info("--dry-run 模式，不执行实际构建")
-        # 打印变更详情
-        if diff.changed:
-            logger.info("变更段落详情:")
-            changed_ids = set(diff.changed)
-            for seg in new_manifest.segments:
-                if seg.segment_id in changed_ids:
-                    logger.info(f"  [{seg.index}] {seg.text[:40]}...")
-        return
-
-    # 确定需要重建的段落
-    if args.force_all:
-        target_ids = [s.segment_id for s in new_manifest.segments]
-        logger.info("--force-all: 重建所有段落")
+    # ── 6. 计算 Diff ──
+    if old_manifest and not full_rebuild:
+        diff = compute_diff(old_manifest, new_manifest)
+        logger.info("\n" + print_diff_summary(diff))
     else:
-        target_ids = get_segments_to_rebuild(new_manifest, diff)
-        logger.info(f"需要重建: {len(target_ids)} 段")
+        # 全量构建：所有段都是 added
+        diff = DiffResult()
+        diff.added = [s.segment_key for s in new_manifest.segments]
+        logger.info(f"  全量构建: {len(diff.added)} 段全部重建")
 
-    # ─────────────────────────────────────────
-    # 复用 unchanged 段落的产物
-    # ─────────────────────────────────────────
-    if not args.force_all:
-        new_manifest = apply_diff_to_new_manifest(
+    # 保存 diff 报告
+    diff.save(str(paths.diff_report))
+
+    # ── 7. dry_run 模式 ──
+    if dry_run:
+        logger.info("  [dry-run] 分析完成，不执行实际构建")
+        return IncrementalBuildResult(
+            success=True,
+            project_root=project_root,
+            diff=diff,
+            total_segments=len(new_manifest.segments),
+            rerendered_count=len(diff.need_rerender),
+            reused_count=len(diff.unchanged),
+            dry_run=True,
+        )
+
+    # ── 8. 应用 diff（复用旧产物）──
+    if old_manifest and not full_rebuild:
+        new_manifest = apply_diff(
             old_manifest=old_manifest,
             new_manifest=new_manifest,
             diff=diff,
-            segments_dir=str(cfg.segments_dir),
-        )
-        logger.info(f"已复用 {len(diff.unchanged)} 个 unchanged 段落的产物")
-
-    # ─────────────────────────────────────────
-    # Step 3: Visual Plan（只处理 changed 段）
-    # ─────────────────────────────────────────
-    if not args.skip_visual_plan and target_ids:
-        from src.steps.step3_visual_plan import run_step3
-        new_manifest = run_step3(
-            manifest=new_manifest,
-            output_manifest=str(cfg.manifest_json),
-            cache_dir=str(cfg.plans_cache),
-            target_segment_ids=target_ids,
-            llm_model=args.llm_model,
+            segments_dir=str(paths.segments),
+            assets_dir=str(paths.assets_generated),
         )
 
-    # ─────────────────────────────────────────
-    # Step 4: 素材（只处理 changed 段）
-    # ─────────────────────────────────────────
-    if target_ids:
-        from src.steps.step4_assets import run_step4
-        new_manifest = run_step4(
-            manifest=new_manifest,
-            output_manifest=str(cfg.manifest_json),
-            project_root=project_root,
-            target_segment_ids=target_ids,
-            enable_ai_image=not args.no_ai_image,
-        )
-
-    # ─────────────────────────────────────────
-    # Step 5: 渲染（只处理 changed 段）
-    # ─────────────────────────────────────────
-    if target_ids:
-        from src.steps.step5_render import run_step5
-        new_manifest = run_step5(
-            manifest=new_manifest,
-            output_manifest=str(cfg.manifest_json),
-            segments_dir=str(cfg.segments_dir),
-            target_segment_ids=target_ids,
-            force_rerender=args.force_all,
-        )
-    else:
-        logger.info("没有需要重渲的段落，直接重新拼接")
-        # 仍需保存新 manifest
-        new_manifest.save(str(cfg.manifest_json))
-
-    # ─────────────────────────────────────────
-    # Step 6: 重新拼接（总是执行）
-    # ─────────────────────────────────────────
-    from src.steps.step6_concat import run_step6
-    success = run_step6(
-        manifest=new_manifest,
-        output_manifest=str(cfg.manifest_json),
-        segments_dir=str(cfg.segments_dir),
-        output_video=str(cfg.final_mp4),
-        bgm_path=args.bgm,
+    # ── 9. 获取各阶段重建列表 ──
+    plan_rebuild_keys, asset_rebuild_keys, render_rebuild_keys = get_segments_to_rebuild(
+        new_manifest, diff
     )
 
-    # ─────────────────────────────────────────
-    # 完成
-    # ─────────────────────────────────────────
-    if success:
-        logger.info("=" * 60)
-        logger.info("✅ 增量构建完成！")
-        logger.info(f"  重建段落: {len(target_ids)} 个")
-        logger.info(f"  复用段落: {len(diff.unchanged)} 个")
-        logger.info(f"  最终视频: {cfg.final_mp4}")
-        logger.info(f"  Diff 记录: {cfg.diff_json}")
-        logger.info("=" * 60)
+    # ── 10. Step 3：Visual Plan（TEXT + ADDED）──
+    if plan_rebuild_keys:
+        logger.info(f"  Step 3: 生成 visual_plan，{len(plan_rebuild_keys)} 段")
+        new_manifest = run_step3(
+            manifest=new_manifest,
+            output_manifest=str(paths.manifest_new),
+            cache_dir=str(paths.cache_plans),
+            target_segment_keys=plan_rebuild_keys,
+            llm_model=llm_model,
+        )
     else:
-        logger.error("❌ 增量构建失败，请检查日志")
-        sys.exit(1)
+        logger.info("  Step 3: 跳过（无需重新生成 visual_plan）")
+
+    # ── 11. Step 4：素材（TEXT + ADDED）──
+    if asset_rebuild_keys:
+        logger.info(f"  Step 4: 处理素材，{len(asset_rebuild_keys)} 段")
+        new_manifest = run_step4(
+            manifest=new_manifest,
+            output_manifest=str(paths.manifest_new),
+            project_root=project_root,
+            target_segment_keys=asset_rebuild_keys,
+            enable_ai_image=enable_ai_image,
+        )
+    else:
+        logger.info("  Step 4: 跳过（无需重新生成素材）")
+
+    # ── 12. Step 5：渲染（所有变更类型）──
+    if render_rebuild_keys:
+        logger.info(f"  Step 5: 渲染片段，{len(render_rebuild_keys)} 段")
+        new_manifest = run_step5(
+            manifest=new_manifest,
+            output_manifest=str(paths.manifest_new),
+            segments_dir=str(paths.segments),
+            target_segment_keys=render_rebuild_keys,
+            force_rerender=full_rebuild,
+        )
+    else:
+        logger.info("  Step 5: 跳过（无需重渲）")
+        new_manifest.save(str(paths.manifest_new))
+
+    # ── 13. Step 6：拼接 final.mp4 ──
+    new_manifest = run_step6(
+        manifest=new_manifest,
+        output_manifest=str(paths.manifest_new),
+        output_video=str(paths.final_video),
+        audio_path=audio_path,
+    )
+
+    # ── 14. 将新 manifest 提升为当前 manifest ──
+    shutil.copy2(str(paths.manifest_new), str(paths.manifest_current))
+    logger.info(f"  manifest.json 已更新: {paths.manifest_current}")
+
+    rerendered = len(render_rebuild_keys)
+    reused = len(diff.unchanged)
+
+    logger.info("=" * 60)
+    logger.info("增量构建完成！")
+    logger.info(f"  重渲: {rerendered} 段，复用: {reused} 段")
+    logger.info(f"  最终视频: {paths.final_video}")
+    logger.info("=" * 60)
+
+    return IncrementalBuildResult(
+        success=True,
+        project_root=project_root,
+        diff=diff,
+        final_video=str(paths.final_video),
+        rerendered_count=rerendered,
+        reused_count=reused,
+        total_segments=len(new_manifest.segments),
+        dry_run=False,
+    )
+
+
+# ─────────────────────────────────────────────
+# CLI 入口
+# ─────────────────────────────────────────────
+def main():
+    parser = argparse.ArgumentParser(
+        description="视频自动化工作流 - 增量构建（v2）",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""
+示例：
+  # 基本增量构建
+  python3.11 build_incremental.py --project ./projects/my_video
+
+  # 预览变更（不执行）
+  python3.11 build_incremental.py --project ./projects/my_video --dry-run
+
+  # 强制全量重建
+  python3.11 build_incremental.py --project ./projects/my_video --full-rebuild
+
+  # 使用新版 SRT
+  python3.11 build_incremental.py --project ./projects/my_video --new-srt input/v2.srt
+
+  # 输出 JSON 结果（用于 API 集成）
+  python3.11 build_incremental.py --project ./projects/my_video --json
+        """,
+    )
+    parser.add_argument("--project", required=True, help="项目根目录路径")
+    parser.add_argument("--new-srt", help="新版 SRT 文件路径（相对于项目根目录或绝对路径）")
+    parser.add_argument("--dry-run", action="store_true", help="只分析 diff，不执行构建")
+    parser.add_argument("--full-rebuild", action="store_true", help="强制全量重建")
+    parser.add_argument("--no-ai-image", action="store_true", help="禁用 AI 图片生成")
+    parser.add_argument("--llm-model", default="gpt-4.1-mini", help="LLM 模型名")
+    parser.add_argument("--json", action="store_true", dest="output_json",
+                        help="以 JSON 格式输出结果（用于 API 集成）")
+
+    args = parser.parse_args()
+
+    project_root = str(Path(args.project).resolve())
+    new_srt = None
+    if args.new_srt:
+        srt_candidate = Path(project_root) / args.new_srt
+        if srt_candidate.exists():
+            new_srt = str(srt_candidate)
+        elif Path(args.new_srt).exists():
+            new_srt = str(Path(args.new_srt).resolve())
+        else:
+            print(f"错误：SRT 文件不存在: {args.new_srt}", file=sys.stderr)
+            sys.exit(1)
+
+    result = incremental_build(
+        project_root=project_root,
+        new_srt_path=new_srt,
+        dry_run=args.dry_run,
+        full_rebuild=args.full_rebuild,
+        enable_ai_image=not args.no_ai_image,
+        llm_model=args.llm_model,
+    )
+
+    if args.output_json:
+        print(json.dumps(result.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        if result.success:
+            if result.dry_run:
+                print(f"\n[dry-run] 分析完成")
+                if result.diff:
+                    print(f"  需重渲: {result.rerendered_count} 段")
+                    print(f"  可复用: {result.reused_count} 段")
+                    print(f"  详细报告: {Path(project_root) / 'build' / 'diff_report.json'}")
+            else:
+                print(f"\n构建成功！")
+                print(f"  重渲: {result.rerendered_count} 段，复用: {result.reused_count} 段")
+                print(f"  最终视频: {result.final_video}")
+        else:
+            print(f"\n构建失败: {result.error}", file=sys.stderr)
+            sys.exit(1)
 
 
 if __name__ == "__main__":

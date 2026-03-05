@@ -1,5 +1,12 @@
 """
 核心数据模型：定义 Segment、Manifest、VisualPlan 等数据结构
+
+Segment 唯一标识策略（v2）：
+  content_key = hash(normalize(text))          # 只与文本内容相关
+  segment_key = content_key + "#" + occurrence_index  # 处理重复句子
+  occurrence_index: 在整条字幕中相同 content_key 出现的第几次（1,2,3…）
+
+不使用 start_time 作为主键，避免音频重对齐时全量失效。
 """
 from __future__ import annotations
 from dataclasses import dataclass, field, asdict
@@ -96,8 +103,15 @@ class VisualPlan:
 
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> "VisualPlan":
-        motion = MotionConfig(**d.get("motion", {}))
-        overlay = [OverlayItem(**o) for o in d.get("overlay", [])]
+        motion_data = d.get("motion", {})
+        if isinstance(motion_data, dict):
+            motion = MotionConfig(**motion_data)
+        else:
+            motion = MotionConfig()
+        overlay = [
+            OverlayItem(**o) for o in d.get("overlay", [])
+            if isinstance(o, dict)
+        ]
         return cls(
             type=d.get("type", "template"),
             keywords=d.get("keywords", []),
@@ -108,68 +122,144 @@ class VisualPlan:
             asset_path=d.get("asset_path"),
         )
 
+    def compute_plan_hash(self, global_style_asset_fields: str = "") -> str:
+        """
+        计算 plan_hash：用于判断素材是否需要重新生成/检索。
+        plan_hash = hash(visual_plan 关键字段 + global_style 素材相关字段)
+        """
+        key_fields = {
+            "type": self.type,
+            "keywords": sorted(self.keywords),
+            "prompt": self.prompt,
+            "use_pdf_assets": self.use_pdf_assets,
+        }
+        raw = json.dumps(key_fields, sort_keys=True) + "|" + global_style_asset_fields
+        return hashlib.sha256(raw.encode()).hexdigest()[:16]
+
 
 # ─────────────────────────────────────────────
-# 渲染引用（每段产物状态）
+# 素材引用（v2：含 asset_hash）
+# ─────────────────────────────────────────────
+@dataclass
+class AssetRef:
+    kind: str = "template"          # stock_video / ai_image / pdf_chart / template / broll
+    path: str = ""
+    asset_hash: str = ""            # 素材文件内容哈希（用于 render_hash 计算）
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {"kind": self.kind, "path": self.path, "asset_hash": self.asset_hash}
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> "AssetRef":
+        return cls(
+            kind=d.get("kind", "template"),
+            path=d.get("path", ""),
+            asset_hash=d.get("asset_hash", ""),
+        )
+
+
+# ─────────────────────────────────────────────
+# 渲染引用（v2：含 render_hash）
 # ─────────────────────────────────────────────
 @dataclass
 class RenderRef:
-    segment_video: Optional[str] = None
-    status: Literal["pending", "done", "failed", "skipped"] = "pending"
-    hash: Optional[str] = None
+    segment_video_path: Optional[str] = None
+    render_hash: Optional[str] = None
+    status: Literal["pending", "ok", "failed", "skipped"] = "pending"
     error: Optional[str] = None
     retries: int = 0
 
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "segment_video_path": self.segment_video_path,
+            "render_hash": self.render_hash,
+            "status": self.status,
+            "error": self.error,
+            "retries": self.retries,
+        }
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> "RenderRef":
+        return cls(
+            segment_video_path=d.get("segment_video_path"),
+            render_hash=d.get("render_hash"),
+            status=d.get("status", "pending"),
+            error=d.get("error"),
+            retries=d.get("retries", 0),
+        )
+
 
 # ─────────────────────────────────────────────
-# Segment（核心单元）
+# Segment（核心单元，v2）
 # ─────────────────────────────────────────────
 @dataclass
 class Segment:
-    segment_id: str
+    # ── 标识（v2 双层 key）──
+    segment_key: str        # content_key + "#" + occurrence_index，如 "c9ab...#2"
+    content_key: str        # hash(normalize(text))，只与文本内容相关
+
+    # ── 位置 ──
     index: int
     start: float
     end: float
     duration: float
     text: str
+
+    # ── 生产数据 ──
     audio_ref: AudioRef = field(default_factory=AudioRef)
     visual_plan: Optional[VisualPlan] = None
-    asset_refs: List[str] = field(default_factory=list)
+    plan_hash: Optional[str] = None         # hash(visual_plan + global_style 素材字段)
+    asset_refs: List[AssetRef] = field(default_factory=list)
     render_ref: RenderRef = field(default_factory=RenderRef)
 
+    # ─────────────────────────────────────────
+    # 静态工具方法
+    # ─────────────────────────────────────────
     @staticmethod
     def normalize_text(text: str) -> str:
-        """规范化文本（用于 hash 计算）"""
+        """规范化文本（用于 content_key 计算）"""
         text = text.strip()
-        # 全角转半角
         text = unicodedata.normalize("NFKC", text)
-        # 去多余空白
         text = re.sub(r"\s+", " ", text)
         # 统一标点
-        text = text.replace("，", ",").replace("。", ".").replace("！", "!").replace("？", "?")
+        for src, dst in [("，", ","), ("。", "."), ("！", "!"), ("？", "?"),
+                         ("：", ":"), ("；", ";"), ("、", ",")]:
+            text = text.replace(src, dst)
         return text.lower()
 
     @staticmethod
-    def compute_id(text: str, start: float) -> str:
-        """计算稳定的 segment_id"""
-        norm_text = Segment.normalize_text(text)
-        rounded_start = round(start * 2) / 2   # 四舍五入到 0.5 秒
-        raw = f"{norm_text}|{rounded_start:.1f}"
-        return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
+    def compute_content_key(text: str) -> str:
+        """计算 content_key = hash(normalize(text))"""
+        norm = Segment.normalize_text(text)
+        return hashlib.sha256(norm.encode("utf-8")).hexdigest()[:16]
 
-    def compute_render_hash(self) -> str:
-        """计算渲染哈希（用于缓存判断）"""
-        parts = [
-            self.segment_id,
-            str(self.duration),
-            self.text,
-            json.dumps(self.visual_plan.to_dict() if self.visual_plan else {}),
-        ]
-        return hashlib.md5("|".join(parts).encode()).hexdigest()[:12]
+    @staticmethod
+    def compute_segment_key(content_key: str, occurrence_index: int) -> str:
+        """计算 segment_key = content_key + '#' + occurrence_index"""
+        return f"{content_key}#{occurrence_index}"
+
+    def compute_render_hash(self, global_style_render_fields: str = "") -> str:
+        """
+        计算 render_hash：用于判断片段是否需要重渲。
+        render_hash = hash(plan_hash + start + end + subtitle_style + motion + asset_hashes)
+        """
+        asset_hashes = "|".join(sorted(a.asset_hash for a in self.asset_refs))
+        motion_str = ""
+        if self.visual_plan:
+            motion_str = f"{self.visual_plan.motion.preset}:{self.visual_plan.motion.speed}"
+        raw = (
+            f"{self.plan_hash or ''}|"
+            f"{self.start:.3f}|{self.end:.3f}|"
+            f"{motion_str}|"
+            f"{asset_hashes}|"
+            f"{global_style_render_fields}"
+        )
+        return hashlib.md5(raw.encode()).hexdigest()[:12]
 
     def to_dict(self) -> Dict[str, Any]:
         return {
-            "segment_id": self.segment_id,
+            "segment_key": self.segment_key,
+            "content_key": self.content_key,
             "index": self.index,
             "start": self.start,
             "end": self.end,
@@ -177,8 +267,9 @@ class Segment:
             "text": self.text,
             "audio_ref": asdict(self.audio_ref),
             "visual_plan": self.visual_plan.to_dict() if self.visual_plan else None,
-            "asset_refs": self.asset_refs,
-            "render_ref": asdict(self.render_ref),
+            "plan_hash": self.plan_hash,
+            "asset_refs": [a.to_dict() for a in self.asset_refs],
+            "render_ref": self.render_ref.to_dict(),
         }
 
     @classmethod
@@ -186,10 +277,11 @@ class Segment:
         audio_ref = AudioRef(**d.get("audio_ref", {}))
         vp_data = d.get("visual_plan")
         visual_plan = VisualPlan.from_dict(vp_data) if vp_data else None
-        rr_data = d.get("render_ref", {})
-        render_ref = RenderRef(**rr_data)
+        asset_refs = [AssetRef.from_dict(a) for a in d.get("asset_refs", [])]
+        render_ref = RenderRef.from_dict(d.get("render_ref", {}))
         return cls(
-            segment_id=d["segment_id"],
+            segment_key=d["segment_key"],
+            content_key=d["content_key"],
             index=d["index"],
             start=d["start"],
             end=d["end"],
@@ -197,7 +289,8 @@ class Segment:
             text=d["text"],
             audio_ref=audio_ref,
             visual_plan=visual_plan,
-            asset_refs=d.get("asset_refs", []),
+            plan_hash=d.get("plan_hash"),
+            asset_refs=asset_refs,
             render_ref=render_ref,
         )
 
@@ -207,18 +300,10 @@ class Segment:
 # ─────────────────────────────────────────────
 @dataclass
 class GlobalStyle:
-    subtitle_style: str = "clean_white"
-    motion_preset: str = "soft_kenburns"
+    subtitle_style: str = "clean"
+    motion_preset: str = "soft"
     aspect_ratio: str = "9:16"
-    resolution: str = "1080x1920"   # 宽x高
-
-    @property
-    def resolution_w(self) -> int:
-        return int(self.resolution.split('x')[0])
-
-    @property
-    def resolution_h(self) -> int:
-        return int(self.resolution.split('x')[1])
+    resolution: str = "1080x1920"
     fps: int = 30
     font_name: str = "NotoSansCJK"
     font_size: int = 48
@@ -227,14 +312,34 @@ class GlobalStyle:
     subtitle_bg_color: str = "black@0.5"
     style_version: str = "v1"
 
+    @property
+    def resolution_w(self) -> int:
+        return int(self.resolution.split("x")[0])
+
+    @property
+    def resolution_h(self) -> int:
+        return int(self.resolution.split("x")[1])
+
+    def asset_related_fields(self) -> str:
+        """返回影响素材生成的字段（用于 plan_hash 计算）"""
+        return f"{self.aspect_ratio}|{self.resolution}|{self.style_version}"
+
+    def render_related_fields(self) -> str:
+        """返回影响渲染的字段（用于 render_hash 计算）"""
+        return (
+            f"{self.subtitle_style}|{self.motion_preset}|"
+            f"{self.fps}|{self.font_size}|{self.font_color}|"
+            f"{self.subtitle_bg}|{self.subtitle_bg_color}|{self.style_version}"
+        )
+
 
 # ─────────────────────────────────────────────
-# Manifest（工程总清单）
+# Manifest（工程总清单，v2）
 # ─────────────────────────────────────────────
 @dataclass
 class Manifest:
     project_id: str
-    version: str = field(default_factory=lambda: datetime.utcnow().isoformat() + "Z")
+    build_id: str = field(default_factory=lambda: datetime.utcnow().isoformat() + "Z")
     global_style: GlobalStyle = field(default_factory=GlobalStyle)
     segments: List[Segment] = field(default_factory=list)
     audio_path: str = ""
@@ -244,7 +349,7 @@ class Manifest:
     def to_dict(self) -> Dict[str, Any]:
         return {
             "project_id": self.project_id,
-            "version": self.version,
+            "build_id": self.build_id,
             "global_style": asdict(self.global_style),
             "audio_path": self.audio_path,
             "final_video": self.final_video,
@@ -253,6 +358,8 @@ class Manifest:
         }
 
     def save(self, path: str) -> None:
+        import os
+        os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8") as f:
             json.dump(self.to_dict(), f, ensure_ascii=False, indent=2)
 
@@ -260,11 +367,17 @@ class Manifest:
     def load(cls, path: str) -> "Manifest":
         with open(path, "r", encoding="utf-8") as f:
             d = json.load(f)
-        gs = GlobalStyle(**d.get("global_style", {}))
+        # 兼容旧格式（version → build_id）
+        build_id = d.get("build_id") or d.get("version", datetime.utcnow().isoformat() + "Z")
+        gs_data = d.get("global_style", {})
+        # 过滤掉不在 GlobalStyle 字段中的 key
+        valid_fields = {f.name for f in GlobalStyle.__dataclass_fields__.values()}
+        gs_data_clean = {k: v for k, v in gs_data.items() if k in valid_fields}
+        gs = GlobalStyle(**gs_data_clean)
         segments = [Segment.from_dict(s) for s in d.get("segments", [])]
         return cls(
             project_id=d["project_id"],
-            version=d.get("version", ""),
+            build_id=build_id,
             global_style=gs,
             segments=segments,
             audio_path=d.get("audio_path", ""),
@@ -274,25 +387,82 @@ class Manifest:
 
 
 # ─────────────────────────────────────────────
-# Diff 结果
+# 变更类型枚举
+# ─────────────────────────────────────────────
+class ChangeType:
+    TEXT = "TEXT"       # 文本内容变化 → 必须重做 visual_plan + 素材 + 渲染
+    TIMING = "TIMING"   # 时间轴变化（文本不变）→ 可复用素材，只重渲
+    STYLE = "STYLE"     # 全局样式变化 → 重渲（可选是否重做 plan）
+    ADDED = "ADDED"     # 新增段落 → 全部重做
+    REMOVED = "REMOVED" # 删除段落 → 清理产物
+
+
+# ─────────────────────────────────────────────
+# Diff 结果（v2：分级变更）
 # ─────────────────────────────────────────────
 @dataclass
+class SegmentChange:
+    segment_key: str
+    change_type: str    # ChangeType 中的值
+    old_segment: Optional[Segment] = None
+    new_segment: Optional[Segment] = None
+
+
+@dataclass
 class DiffResult:
-    added: List[str] = field(default_factory=list)       # segment_ids
+    added: List[str] = field(default_factory=list)       # segment_keys
     removed: List[str] = field(default_factory=list)
-    changed: List[str] = field(default_factory=list)
+    changed_text: List[str] = field(default_factory=list)    # changed(TEXT)
+    changed_timing: List[str] = field(default_factory=list)  # changed(TIMING)
+    changed_style: List[str] = field(default_factory=list)   # changed(STYLE)
     unchanged: List[str] = field(default_factory=list)
+    changes: List[SegmentChange] = field(default_factory=list)  # 详细变更列表
+
+    @property
+    def all_changed(self) -> List[str]:
+        """所有需要重建的 segment_keys"""
+        return self.added + self.changed_text + self.changed_timing + self.changed_style
+
+    @property
+    def need_new_visual_plan(self) -> List[str]:
+        """需要重新生成 visual_plan 的 segment_keys（TEXT + ADDED）"""
+        return self.added + self.changed_text
+
+    @property
+    def need_new_assets(self) -> List[str]:
+        """需要重新生成/检索素材的 segment_keys（plan_hash 变化时）"""
+        return self.added + self.changed_text
+        # TIMING 和 STYLE 不重做素材（plan_hash 不变）
+
+    @property
+    def need_rerender(self) -> List[str]:
+        """需要重渲片段的 segment_keys（全部变更类型）"""
+        return self.all_changed
 
     def to_dict(self) -> Dict[str, Any]:
         return {
             "added": self.added,
             "removed": self.removed,
-            "changed": self.changed,
+            "changed": {
+                "TEXT": self.changed_text,
+                "TIMING": self.changed_timing,
+                "STYLE": self.changed_style,
+            },
             "unchanged": self.unchanged,
-            "total_changed": len(self.added) + len(self.changed),
-            "total_unchanged": len(self.unchanged),
+            "summary": {
+                "total_added": len(self.added),
+                "total_removed": len(self.removed),
+                "total_changed_text": len(self.changed_text),
+                "total_changed_timing": len(self.changed_timing),
+                "total_changed_style": len(self.changed_style),
+                "total_unchanged": len(self.unchanged),
+                "total_need_rerender": len(self.need_rerender),
+                "total_reuse_assets": len(self.changed_timing) + len(self.changed_style),
+            },
         }
 
     def save(self, path: str) -> None:
+        import os
+        os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8") as f:
             json.dump(self.to_dict(), f, ensure_ascii=False, indent=2)

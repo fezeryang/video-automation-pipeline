@@ -1,18 +1,15 @@
 """
-Step 3：字幕段 → 镜头/素材计划（Visual Plan 自动生成）
+Step 3：字幕段 → 镜头/素材计划（Visual Plan 自动生成，v2）
 
-使用 LLM（GPT-4.1-mini）为每个 Segment 生成结构化 VisualPlan：
-- 画面类型（pdf_chart / broll / ai_image / kinetic_text / template）
-- 搜索关键词
-- AI 生成提示词
-- 镜头运动参数
-- 叠加元素
-
-支持缓存：plan_hash 不变则直接复用。
+关键变更：
+  - 使用 plan_hash = hash(visual_plan 关键字段 + global_style 素材相关字段)
+  - 缓存 key 改为 plan_hash（不再是 md5(text|style_version)）
+  - 支持只处理指定 segment_keys（增量更新时只处理 TEXT changed + ADDED）
+  - plan_hash 不变 → 直接复用旧 asset_refs，不重新生成素材
 """
 from __future__ import annotations
 import json
-import hashlib
+import os
 from pathlib import Path
 from typing import List, Optional, Dict, Any
 
@@ -62,15 +59,10 @@ USER_PROMPT_TEMPLATE = """字幕文本："{text}"
 
 
 # ─────────────────────────────────────────────
-# 缓存管理
+# 缓存管理（以 plan_hash 为 key）
 # ─────────────────────────────────────────────
-def _plan_cache_key(text: str, style_version: str) -> str:
-    raw = f"{text.strip()}|{style_version}"
-    return hashlib.md5(raw.encode()).hexdigest()[:16]
-
-
-def _load_plan_cache(cache_dir: str, cache_key: str) -> Optional[Dict[str, Any]]:
-    path = Path(cache_dir) / f"{cache_key}.json"
+def _load_plan_cache(cache_dir: str, plan_hash: str) -> Optional[Dict[str, Any]]:
+    path = Path(cache_dir) / f"{plan_hash}.json"
     if path.exists():
         try:
             return json.loads(path.read_text(encoding="utf-8"))
@@ -79,9 +71,9 @@ def _load_plan_cache(cache_dir: str, cache_key: str) -> Optional[Dict[str, Any]]
     return None
 
 
-def _save_plan_cache(cache_dir: str, cache_key: str, plan_dict: Dict[str, Any]) -> None:
+def _save_plan_cache(cache_dir: str, plan_hash: str, plan_dict: Dict[str, Any]) -> None:
     Path(cache_dir).mkdir(parents=True, exist_ok=True)
-    path = Path(cache_dir) / f"{cache_key}.json"
+    path = Path(cache_dir) / f"{plan_hash}.json"
     path.write_text(json.dumps(plan_dict, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
@@ -90,23 +82,26 @@ def _save_plan_cache(cache_dir: str, cache_key: str, plan_dict: Dict[str, Any]) 
 # ─────────────────────────────────────────────
 def generate_visual_plan_for_segment(
     segment: Segment,
+    global_style_asset_fields: str = "",
     prev_text: str = "",
     next_text: str = "",
-    style_version: str = "v1",
     cache_dir: Optional[str] = None,
     llm_model: str = "gpt-4.1-mini",
-) -> VisualPlan:
+) -> tuple[VisualPlan, str]:
     """
-    为单个 Segment 生成 VisualPlan（带缓存）。
-    """
-    cache_key = _plan_cache_key(segment.text, style_version)
+    为单个 Segment 生成 VisualPlan（带 plan_hash 缓存）。
 
-    # 尝试缓存命中
+    返回 (VisualPlan, plan_hash)
+    """
+    # 先尝试用 content_key 查找缓存（基于文本内容的缓存）
+    text_cache_key = segment.content_key
     if cache_dir:
-        cached = _load_plan_cache(cache_dir, cache_key)
+        cached = _load_plan_cache(cache_dir, text_cache_key)
         if cached:
-            logger.debug(f"  [seg {segment.index}] 命中缓存: {cache_key}")
-            return VisualPlan.from_dict(cached)
+            vp = VisualPlan.from_dict(cached)
+            plan_hash = vp.compute_plan_hash(global_style_asset_fields)
+            logger.debug(f"  [seg {segment.index}] 命中 plan 缓存: {text_cache_key[:12]}")
+            return vp, plan_hash
 
     # 调用 LLM
     client = OpenAI()
@@ -156,49 +151,55 @@ def generate_visual_plan_for_segment(
         overlay=overlay,
     )
 
-    # 保存缓存
-    if cache_dir:
-        _save_plan_cache(cache_dir, cache_key, vp.to_dict())
+    # 计算 plan_hash
+    plan_hash = vp.compute_plan_hash(global_style_asset_fields)
 
-    return vp
+    # 保存缓存（以 content_key 为 key，方便相同文本复用）
+    if cache_dir:
+        _save_plan_cache(cache_dir, text_cache_key, vp.to_dict())
+
+    return vp, plan_hash
 
 
 # ─────────────────────────────────────────────
-# 批量生成（支持只处理指定 segment_ids）
+# 批量生成（支持只处理指定 segment_keys）
 # ─────────────────────────────────────────────
 def run_step3(
     manifest: Manifest,
     output_manifest: str,
     cache_dir: Optional[str] = None,
-    target_segment_ids: Optional[List[str]] = None,
+    target_segment_keys: Optional[List[str]] = None,
     llm_model: str = "gpt-4.1-mini",
 ) -> Manifest:
     """
-    执行 Step 3：为 Manifest 中的 Segment 生成 Visual Plan
+    执行 Step 3：为 Manifest 中的 Segment 生成 Visual Plan（v2）
 
     :param manifest: 输入 Manifest
     :param output_manifest: 更新后 manifest.json 输出路径
     :param cache_dir: 缓存目录（可选）
-    :param target_segment_ids: 只处理这些 segment_id（None=全部）
+    :param target_segment_keys: 只处理这些 segment_key（None=全部）
     :param llm_model: LLM 模型名
     :return: 更新后的 Manifest
     """
     logger.info("=" * 50)
-    logger.info("Step 3: 字幕段 → Visual Plan 生成")
-    style_version = manifest.global_style.style_version
+    logger.info("Step 3: 字幕段 → Visual Plan 生成 (v2)")
+    logger.info(f"  LLM 模型: {llm_model}")
+
+    global_style_asset_fields = manifest.global_style.asset_related_fields()
     segments = manifest.segments
 
-    target_ids = set(target_segment_ids) if target_segment_ids else None
+    target_keys = set(target_segment_keys) if target_segment_keys else None
     processed = 0
     skipped = 0
 
     for i, seg in enumerate(segments):
-        if target_ids and seg.segment_id not in target_ids:
+        # 如果指定了目标 keys，只处理这些
+        if target_keys and seg.segment_key not in target_keys:
             skipped += 1
             continue
 
-        # 已有 visual_plan 且不在目标列表中，跳过
-        if seg.visual_plan is not None and target_ids is None:
+        # 全量模式下，已有 visual_plan 的跳过
+        if target_keys is None and seg.visual_plan is not None:
             skipped += 1
             continue
 
@@ -206,21 +207,21 @@ def run_step3(
         next_text = segments[i + 1].text if i < len(segments) - 1 else ""
 
         logger.info(f"  生成 visual_plan [{i+1}/{len(segments)}]: {seg.text[:30]}...")
-        vp = generate_visual_plan_for_segment(
+        vp, plan_hash = generate_visual_plan_for_segment(
             segment=seg,
+            global_style_asset_fields=global_style_asset_fields,
             prev_text=prev_text,
             next_text=next_text,
-            style_version=style_version,
             cache_dir=cache_dir,
             llm_model=llm_model,
         )
         seg.visual_plan = vp
+        seg.plan_hash = plan_hash
         processed += 1
 
     logger.info(f"Step 3 完成: 处理 {processed} 段, 跳过 {skipped} 段")
 
-    # 保存更新后的 manifest
-    Path(output_manifest).parent.mkdir(parents=True, exist_ok=True)
+    os.makedirs(os.path.dirname(output_manifest), exist_ok=True)
     manifest.save(output_manifest)
     logger.info(f"Manifest 已更新: {output_manifest}")
 
