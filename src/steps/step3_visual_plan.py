@@ -39,7 +39,20 @@ SYSTEM_PROMPT = """你是一位专业的短视频导演和视觉策划师。
     {"kind": "highlight/arrow/text", "target": "center/top/bottom", "strength": 0.6}
   ]
 }
+画面类型选择规则：
+- pdf_chart：字幕涉及数据、图表、统计、报告内容
+- broll：字幕涉及场景、人物、活动、地点、具体事件
+- ai_image：字幕涉及概念、抽象、情感、品牌
+- kinetic_text：字幕是口号、标题、数字强调
+- template：通用背景+字幕（兜底选项）
 
+**关键词生成要求（重要）**：
+- keywords必须精准匹配字幕内容的视觉场景
+- 例如"人工智能"→["artificial intelligence", "AI technology", "machine learning"]
+- 例如"自动驾驶"→["self driving car", "autonomous vehicle", "road traffic"]
+- 例如"医疗诊断"→["medical scan", "doctor hospital", "healthcare technology"]
+- 使用英文关键词，优先选择Pexels上常见的视频类型
+- 关键词应该描述：主体场景 + 动作/状态 + 画面风格
 画面类型选择规则：
 - pdf_chart：字幕涉及数据、图表、统计、报告内容
 - broll：字幕涉及场景、人物、活动、地点
@@ -86,7 +99,7 @@ def generate_visual_plan_for_segment(
     prev_text: str = "",
     next_text: str = "",
     cache_dir: Optional[str] = None,
-    llm_model: str = "gpt-4.1-mini",
+    llm_model: str = "deepseek-chat",
 ) -> tuple[VisualPlan, str]:
     """
     为单个 Segment 生成 VisualPlan（带 plan_hash 缓存）。

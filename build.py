@@ -48,10 +48,11 @@ def parse_args():
     )
     parser.add_argument("--skip-visual-plan", action="store_true", help="跳过 Visual Plan 生成")
     parser.add_argument("--no-ai-image", action="store_true", help="禁用 AI 图片生成")
+    parser.add_argument("--pexels-api-key", default="", help="Pexels API Key（可选）")
     parser.add_argument("--bgm", default=None, help="BGM 文件路径（可选）")
     parser.add_argument("--tts-voice", default="alloy",
                         choices=["alloy", "echo", "fable", "onyx", "nova", "shimmer"])
-    parser.add_argument("--llm-model", default="gpt-4.1-mini", help="LLM 模型")
+    parser.add_argument("--llm-model", default="deepseek-chat", help="LLM 模型")
     parser.add_argument("--local-whisper", action="store_true", help="使用本地 Whisper")
     parser.add_argument("--whisper-model", default="base",
                         choices=["tiny", "base", "small", "medium", "large"])
@@ -183,8 +184,13 @@ def main():
         manifest=manifest,
         output_manifest=manifest_path,
         project_root=project_root,
+        pexels_api_key=args.pexels_api_key,
+        enable_pexels_video=True,
+        enable_pexels_photo=True,
         enable_ai_image=not args.no_ai_image,
     )
+#KM|
+#TQ|    # ── Step 5: 渲染片段 ──
 
     # ── Step 5: 渲染片段 ──
     from src.steps.step5_render import run_step5

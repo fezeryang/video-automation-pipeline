@@ -28,10 +28,14 @@ def extract_pdf_text(pdf_path: str, output_md: str) -> str:
     Path(output_md).parent.mkdir(parents=True, exist_ok=True)
 
     txt_tmp = str(Path(output_md).with_suffix(".txt"))
-    rc = subprocess.run(
-        ["pdftotext", "-layout", pdf_path, txt_tmp],
-        capture_output=True,
-    ).returncode
+    try:
+        rc = subprocess.run(
+            ["pdftotext", "-layout", pdf_path, txt_tmp],
+            capture_output=True,
+        ).returncode
+    except FileNotFoundError:
+        logger.warning("pdftotext 命令未找到，尝试 PyPDF2")
+        rc = 1
 
     if rc != 0 or not Path(txt_tmp).exists():
         logger.warning("pdftotext 失败，尝试 PyPDF2")
@@ -60,10 +64,13 @@ def extract_pdf_images(pdf_path: str, output_dir: str) -> List[str]:
     logger.info(f"抽取 PDF 图片: {pdf_path}")
     Path(output_dir).mkdir(parents=True, exist_ok=True)
 
-    rc = subprocess.run(
-        ["pdfimages", "-png", pdf_path, str(Path(output_dir) / "page")],
-        capture_output=True,
-    ).returncode
+    try:
+        rc = subprocess.run(
+            ["pdfimages", "-png", pdf_path, str(Path(output_dir) / "page")],
+            capture_output=True,
+        ).returncode
+    except FileNotFoundError:
+        rc = 1
 
     if rc == 0:
         images = list(Path(output_dir).glob("page-*.png"))

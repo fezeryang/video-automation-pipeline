@@ -30,3 +30,10 @@ projects/*/input/voice_full.mp3
 _concat_list.txt
 _tts_list.txt
 _tts_part_*.mp3
+
+# Assets cache
+projects/*/assets/generated/
+projects/*/assets/pexels_cache/
+projects/*/cache/
+assets/pexels_cache/
+

@@ -413,7 +413,10 @@ def run_step4(
     logger.info("=" * 50)
     logger.info("Step 4: 素材执行（v3，五级优先级）")
 
-    # 从环境变量获取 Pexels API Key（优先使用参数传入的）
+    #TT|    # 从环境变量获取 Pexels API Key（优先使用参数传入的）
+    if not pexels_api_key:
+        from src.core.api_config import PEXELS_API_KEY
+        pexels_api_key = os.environ.get("PEXELS_API_KEY", PEXELS_API_KEY)
     if not pexels_api_key:
         pexels_api_key = os.environ.get("PEXELS_API_KEY", "")
 
