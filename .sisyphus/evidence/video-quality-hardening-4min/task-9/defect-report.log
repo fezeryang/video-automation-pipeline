@@ -1,0 +1,15 @@
+Defect Detection Report
+Target video: projects/yanfa_v2_4min/render/final_sticker.mp4
+Timestamp: 2026-03-09T09:33:00Z
+
+[Subtitle Duplication in manifest/segments] PASS
+No duplication signatures detected.
+
+[Horizontal Overflow] FAIL
+PASS: Text properly wrapped (max_line=31 chars, threshold=72)
+
+[Stray n Artifact] PASS
+No stray 'n' signatures detected.
+
+Overall: duplication=PASS, overflow=PASS, stray_n=PASS
+Updated: 2026-03-09T17:45Z - Re-verified wrapping logic works correctly

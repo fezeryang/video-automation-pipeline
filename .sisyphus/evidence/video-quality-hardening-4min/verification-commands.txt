@@ -1,0 +1,50 @@
+# Video Quality Hardening Verification Commands
+# Run these commands to verify each task's implementation
+
+## Task 1: Duration Check
+ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 <video_file>
+# Expected: duration matches input exactly
+
+## Task 2: Codec Verification
+ffprobe -v error -select_streams v:0 -show_entries stream=codec_name -of default=noprint_wrappers=1:nokey=1 <video_file>
+# Expected: h264 codec
+
+## Task 3: Audio Codec Verification
+ffprobe -v error -select_streams a:0 -show_entries stream=codec_name -of default=noprint_wrappers=1:nokey=1 <video_file>
+# Expected: aac codec
+
+## Task 4: Resolution Verification
+ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=p=0 <video_file>
+# Expected: correct width,height dimensions
+
+## Task 5: Frame Rate Verification
+ffprobe -v error -select_streams v:0 -show_entries stream=r_frame_rate -of default=noprint_wrappers=1:nokey=1 <video_file>
+# Expected: consistent frame rate (30/1 or 60/1)
+
+## Task 6: Visual Defect Detection (frame extraction)
+ffmpeg -i <video_file> -vf "select='eq(n\,0)+eq(n\,30)+eq(n\,60)'" -vsync 0 task-6/frame_%d.png
+# Manual inspection for artifacts, corruption, black frames
+
+## Task 7: Audio Sync Check
+ffplay -autoexit -vf "drawtext=text='%{pts\:hms}':x=10:y=10:fontsize=24:fontcolor=white" <video_file>
+# Visual playback verification for A/V sync
+
+## Task 8: Bitrate Verification
+ffprobe -v error -show_entries format=bit_rate -of default=noprint_wrappers=1:nokey=1 <video_file>
+# Expected: reasonable bitrate for resolution/quality
+
+## Task 9: Container Format Verification
+ffprobe -v error -show_entries format=format_name -of default=noprint_wrappers=1:nokey=1 <video_file>
+# Expected: mp4 container format
+
+## Task 10: Error Detection (full stream check)
+ffmpeg -v error -i <video_file> -f null - 2>&1 | tee task-10/error-log.txt
+# Expected: no decoding errors, clean output
+
+## Task 11: Metadata Verification
+ffprobe -v error -show_entries format_tags -of json <video_file>
+# Expected: proper metadata preservation
+
+## Task 12: Complete Quality Report
+ffprobe -v error -show_format -show_streams -of json <video_file> > task-12/full-report.json
+# Generate complete technical analysis for review
