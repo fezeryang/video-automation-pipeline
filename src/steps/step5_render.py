@@ -13,11 +13,14 @@ import os
 import subprocess
 import hashlib
 import shutil
+import re
 from pathlib import Path
-from typing import List, Optional, Tuple
+from typing import List, Optional, Tuple, Dict, Any
 
 from src.core.models import Manifest, Segment, RenderRef, GlobalStyle
 from src.utils.logger import get_logger
+from src.effects.text_animations import generate_text_animation
+from src.effects.stickers import validate_gif
 
 logger = get_logger("step5_render")
 
@@ -34,11 +37,275 @@ def _run_ffmpeg(cmd: str, timeout: int = 120) -> Tuple[int, str, str]:
 
 def _escape_ffmpeg_text(text: str) -> str:
     text = text.replace("\\", "\\\\")
+    text = text.replace("\n", r"\n")
     text = text.replace("'", "\\'")
     text = text.replace(":", "\\:")
     text = text.replace("[", "\\[").replace("]", "\\]")
-    text = text.replace(",", "\\,")
+    text = text.replace(",", r"\,")
     return text
+
+
+_CJK_FONT_PATHS = [
+    "/usr/share/fonts/truetype/arphic/uming.ttc",
+    "/usr/share/fonts/truetype/arphic-gbsn00lp/gbsn00lp.ttf",
+    "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf",
+    "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
+]
+
+
+def _resolve_cjk_font_path() -> str:
+    for fp in _CJK_FONT_PATHS:
+        if Path(fp).exists():
+            return fp
+    return ""
+
+
+def _char_unit_width(char: str) -> float:
+    if char.isspace():
+        return 0.35
+    if ord(char) < 128:
+        return 0.56
+    return 1.0
+
+
+def _estimate_text_width(text: str, font_size: int) -> float:
+    return sum(_char_unit_width(ch) for ch in text) * font_size
+
+
+def _normalize_animation_color(color: str) -> str:
+    value = color.strip()
+    if value.startswith("0x"):
+        return value
+    if value.startswith("#"):
+        return f"0x{value[1:]}"
+
+    named = {
+        "white": "0xFFFFFF",
+        "black": "0x000000",
+        "yellow": "0xFFFF00",
+        "red": "0xFF0000",
+        "green": "0x00FF00",
+        "blue": "0x0000FF",
+    }
+    return named.get(value.lower(), "0xFFFFFF")
+
+
+def _wrap_subtitle_lines(text: str, max_width_px: int, font_size: int, max_lines: int = 3) -> List[str]:
+    cleaned = re.sub(r"\s+", " ", text.strip())
+    if not cleaned:
+        return [""]
+
+    lines: List[str] = []
+    pending = cleaned
+    break_chars = set(" ,，。！？；：、")
+
+    while pending and len(lines) < max_lines:
+        current = ""
+        width_px = 0.0
+        last_break_index = -1
+
+        for idx, ch in enumerate(pending):
+            next_width = width_px + (_char_unit_width(ch) * font_size)
+            if next_width > max_width_px and current:
+                split_index = last_break_index + 1 if last_break_index >= 0 else idx
+                line = pending[:split_index].strip()
+                if not line:
+                    line = pending[:idx]
+                    split_index = idx
+                lines.append(line)
+                pending = pending[split_index:].strip()
+                break
+            current += ch
+            width_px = next_width
+            if ch in break_chars:
+                last_break_index = idx
+        else:
+            lines.append(pending)
+            pending = ""
+
+    if pending:
+        lines[-1] = f"{lines[-1]}…"
+
+    return lines
+
+
+def _extract_subtitle_emphasis_tokens(segment: Segment) -> List[str]:
+    if not segment.visual_plan:
+        return []
+
+    tokens: List[str] = []
+    for item in segment.visual_plan.overlay:
+        if not isinstance(item.extra, dict) or item.kind != "subtitle_emphasis":
+            continue
+        raw_tokens = item.extra.get("tokens")
+        if isinstance(raw_tokens, list):
+            for token in raw_tokens:
+                if isinstance(token, str):
+                    value = token.strip()
+                    if value:
+                        tokens.append(value)
+
+    deduped: List[str] = []
+    seen = set()
+    base_text = re.sub(r"\s+", "", segment.text)
+    for token in tokens:
+        compact = re.sub(r"\s+", "", token)
+        if not compact:
+            continue
+        if len(compact) > 8:
+            continue
+        if compact == base_text:
+            continue
+        key = token.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        deduped.append(token)
+        if len(deduped) >= 6:
+            break
+    return deduped
+
+
+def _build_emphasis_filters(
+    lines: List[str],
+    emphasis_tokens: List[str],
+    style: GlobalStyle,
+    width: int,
+    top_y: int,
+    line_height: int,
+    font_file: str,
+) -> List[str]:
+    filters: List[str] = []
+    if not emphasis_tokens:
+        return filters
+
+    horizontal_margin = max(24, int(width * 0.04))
+
+    for line_index, line in enumerate(lines):
+        line_width = _estimate_text_width(line, style.font_size)
+        line_x = max(float(horizontal_margin), (width - line_width) / 2.0)
+        y_value = top_y + line_index * line_height
+        lowered_line = line.lower()
+
+        for token in emphasis_tokens:
+            search = token.lower()
+            if not search:
+                continue
+
+            start_at = 0
+            while True:
+                hit = lowered_line.find(search, start_at)
+                if hit < 0:
+                    break
+
+                prefix = line[:hit]
+                token_text = line[hit:hit + len(token)]
+                token_width = _estimate_text_width(token_text, style.font_size)
+                x_value = line_x + _estimate_text_width(prefix, style.font_size)
+                max_x = max(float(horizontal_margin), width - horizontal_margin - token_width)
+                x_value = min(max(float(horizontal_margin), x_value), max_x)
+                escaped_token = _escape_ffmpeg_text(token_text)
+                filters.append(
+                    (
+                        f"drawtext=text='{escaped_token}'"
+                        f":fontsize={style.font_size}"
+                        f":fontcolor=yellow"
+                        f":x={x_value:.1f}"
+                        f":y={y_value}"
+                        f":borderw=2"
+                        f":bordercolor=black@0.9"
+                        f":shadowx=1"
+                        f":shadowy=1"
+                        f":shadowcolor=black@0.7"
+                        f"{font_file}"
+                    )
+                )
+
+                start_at = hit + len(token)
+
+    return filters
+
+
+# ─────────────────────────────────────────────
+# Sticker overlay helpers
+# ─────────────────────────────────────────────
+def _extract_sticker_effects(segment: Segment) -> List[Dict[str, Any]]:
+    """Extract sticker overlay metadata from segment visual_plan."""
+    """Extract sticker overlay metadata from segment visual_plan."""
+    from typing import Dict, Any
+    if not segment.visual_plan:
+        return []
+
+    stickers: List[Dict[str, Any]] = []
+    for item in segment.visual_plan.overlay:
+        if item.kind != "sticker":
+            continue
+        if not isinstance(item.extra, dict):
+            continue
+
+        asset_path = item.extra.get("asset_path") or item.extra.get("path")
+        if not asset_path:
+            logger.debug(f"  Sticker overlay missing asset_path: {item.extra}")
+            continue
+
+        stickers.append({
+            "asset_path": asset_path,
+            "anchor": item.extra.get("anchor", "center"),
+            "scale": item.extra.get("scale", 0.3),
+            "transparency": item.extra.get("transparency", 1.0),
+            "start_time": item.extra.get("start_time", 0.0),
+            "duration": item.extra.get("duration", segment.duration),
+        })
+
+    return stickers
+
+
+def _build_sticker_filter(sticker_path: str, sticker_index: int, scale: float, transparency: float, anchor: str, start_time: float, duration: float, width: int, height: int) -> Optional[Tuple[str, int, int, float, float, int]]:
+    """
+    Validate sticker and build FFmpeg filter component.
+    Returns (filter_string, x_pos, y_pos, start_time, end_time, sticker_index) or None if invalid.
+    """
+    """
+    Validate sticker and build FFmpeg filter component.
+    Returns (filter_string, sticker_width, sticker_height) or None if invalid.
+    """
+    validation = validate_gif(sticker_path)
+    if not validation.get("valid", False):
+        logger.warning(f"  Sticker validation failed: {validation.get('error', 'unknown')} - path={sticker_path}")
+        return None
+
+    sticker_width = validation["width"]
+    sticker_height = validation["height"]
+    scaled_width = int(sticker_width * scale)
+    scaled_height = int(sticker_height * scale)
+
+    # Calculate position based on anchor
+    x_map = {"left": 0, "center": int((width - scaled_width) / 2), "right": width - scaled_width}
+    y_map = {"top": 0, "center": int((height - scaled_height) / 2), "bottom": height - scaled_height}
+
+    if anchor == "center":
+        vertical, horizontal = "center", "center"
+    elif "-" in anchor:
+        parts = anchor.split("-")
+        vertical, horizontal = parts[0], parts[1] if len(parts) > 1 else "center"
+    else:
+        vertical, horizontal = "center", "center"
+
+    x_pos = x_map.get(horizontal, x_map["center"])
+    y_pos = y_map.get(vertical, y_map["center"])
+    end_time = start_time + duration
+
+    # Build filter: scale + transparency applied to sticker stream
+    filter_str = (
+        f"[{sticker_index}:v]format=rgba,"
+        f"scale=iw*{scale}:ih*{scale},"
+        f"colorchannelmixer=aa={transparency}[stk{sticker_index}]"
+    )
+
+    return (filter_str, x_pos, y_pos, start_time, end_time, sticker_index)
 
 
 # ─────────────────────────────────────────────
@@ -88,39 +355,76 @@ def _build_motion_filter(
 # ─────────────────────────────────────────────
 # 字幕滤镜
 # ─────────────────────────────────────────────
-def _build_subtitle_filter(text: str, style: GlobalStyle, width: int, height: int) -> str:
-    escaped = _escape_ffmpeg_text(text)
-    y_pos = int(height * 0.78)
+def _build_subtitle_filter(segment: Segment, style: GlobalStyle, width: int, height: int) -> str:
+    text = segment.text
+    horizontal_margin = max(24, int(width * 0.04))
+    lines = _wrap_subtitle_lines(
+        text,
+        max_width_px=max(120, width - horizontal_margin * 2),
+        font_size=style.font_size,
+        max_lines=3,
+    )
+    wrapped_text = "\n".join(lines)
+    escaped = _escape_ffmpeg_text(wrapped_text)
+    line_height = max(1, int(style.font_size * 1.3))
+    block_height = line_height * max(1, len(lines))
+    bottom_margin = max(24, int(height * 0.08))
+    top_y = max(int(height * 0.55), height - block_height - bottom_margin)
     box = 1 if style.subtitle_bg else 0
     box_color = style.subtitle_bg_color if style.subtitle_bg else "black@0"
+    font_path = _resolve_cjk_font_path()
+    font_file = f":fontfile='{font_path}'" if font_path else ""
+    emphasis_tokens = _extract_subtitle_emphasis_tokens(segment)
 
-    font_paths = [
-        "/usr/share/fonts/truetype/arphic/uming.ttc",
-        "/usr/share/fonts/truetype/arphic-gbsn00lp/gbsn00lp.ttf",
-        "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf",
-        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
-        "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
-        "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
-        "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
-    ]
-    font_file = ""
-    for fp in font_paths:
-        if Path(fp).exists():
-            font_file = f":fontfile='{fp}'"
-            break
-
-    return (
-        f"drawtext=text='{escaped}'"
-        f":fontsize={style.font_size}"
-        f":fontcolor={style.font_color}"
-        f":x=(w-text_w)/2"
-        f":y={y_pos}"
-        f":box={box}"
-        f":boxcolor={box_color}"
-        f":boxborderw=12"
-        f":line_spacing=8"
-        f"{font_file}"
-    )
+    # 检查是否使用动画预设
+    if style.subtitle_style in ["fade", "slide", "scale", "flashing"]:
+        safe_center_x = f"max({horizontal_margin}\\\\,(w-text_w)/2)"
+        # 动画预设
+        base_filter = generate_text_animation(
+            animation=style.subtitle_style,
+            text=wrapped_text,
+            start=0.0,
+            duration=10.0, # 默认一个足够长的持续时间，或者可以从segment获取
+            color=_normalize_animation_color(style.font_color),
+            font_size=style.font_size,
+            x=safe_center_x,
+            y=str(top_y),
+            config={"font_paths": [font_path] if font_path else []},
+        )
+        emphasis_filters = _build_emphasis_filters(
+            lines=lines,
+            emphasis_tokens=emphasis_tokens,
+            style=style,
+            width=width,
+            top_y=top_y,
+            line_height=line_height,
+            font_file=font_file,
+        )
+        return ",".join([base_filter] + emphasis_filters)
+    else:
+        # 静态字幕
+        base_filter = (
+            f"drawtext=text='{escaped}'"
+            f":fontsize={style.font_size}"
+            f":fontcolor={style.font_color}"
+            f":x=max({horizontal_margin}\\\\,(w-text_w)/2)"
+            f":y={top_y}"
+            f":box={box}"
+            f":boxcolor={box_color}"
+            f":boxborderw=12"
+            f":line_spacing=8"
+            f"{font_file}"
+        )
+        emphasis_filters = _build_emphasis_filters(
+            lines=lines,
+            emphasis_tokens=emphasis_tokens,
+            style=style,
+            width=width,
+            top_y=top_y,
+            line_height=line_height,
+            font_file=font_file,
+        )
+        return ",".join([base_filter] + emphasis_filters)
 
 
 # ─────────────────────────────────────────────
@@ -189,9 +493,47 @@ def render_segment(
             asset_ext = Path(asset_path).suffix.lower()
             is_video_asset = asset_ext in (".mp4", ".mov", ".avi", ".mkv")
 
+            # Extract stickers first (need to inject inputs before building video_input)
+            subtitle_filter = _build_subtitle_filter(segment, style, width, height)
+            sticker_effects = _extract_sticker_effects(segment)
+
+            # Build filter graph with optional sticker overlays
+            sticker_inputs_part = ""
+            sticker_filters = []
+            overlay_chain_parts = []
+
+            # Validate and prepare sticker filters
+            for idx, sticker in enumerate(sticker_effects, start=1):
+                result = _build_sticker_filter(
+                    sticker["asset_path"],
+                    idx,
+                    sticker["scale"],
+                    sticker["transparency"],
+                    sticker["anchor"],
+                    sticker["start_time"],
+                    sticker["duration"],
+                    width,
+                    height,
+                )
+                if result is None:
+                    continue
+
+                filter_str, x_pos, y_pos, start_time, end_time, sticker_index = result
+                sticker_inputs_part += f' -i "{sticker["asset_path"]}" '
+                sticker_filters.append(filter_str)
+                overlay_chain_parts.append({
+                    "stream": f"[stk{sticker_index}]",
+                    "x": x_pos,
+                    "y": y_pos,
+                    "start": start_time,
+                    "end": end_time,
+                })
+
+            # Now build video_input with sticker inputs injected
             if is_video_asset:
                 video_input = (
                     f'-i "{asset_path}" '
+                    f'{sticker_inputs_part}'
                     f'-ss {trim_start:.3f} -i "{audio_path}" '
                 )
                 video_filter = (
@@ -204,19 +546,40 @@ def render_segment(
                 )
                 video_input = (
                     f'-loop 1 -t {duration:.3f} -i "{asset_path}" '
+                    f'{sticker_inputs_part}'
                     f'-ss {trim_start:.3f} -t {audio_duration:.3f} -i "{audio_path}" '
                 )
                 video_filter = f"[0:v]{motion_filter},setsar=1,fps={fps}[v]"
 
-            subtitle_filter = _build_subtitle_filter(segment.text, style, width, height)
-            full_filter = f"{video_filter};[v]{subtitle_filter}[vout]"
+            # Construct full filter_complex
+            if sticker_filters:
+                # With stickers: video -> [v] -> subtitle -> [vsub] -> overlay stickers -> [vout]
+                full_filter = f"{video_filter};[v]{subtitle_filter}[vsub]"
+                full_filter += ";" + ";".join(sticker_filters)
+
+                current_stream = "[vsub]"
+                for i, overlay_info in enumerate(overlay_chain_parts):
+                    out_stream = "[vout]" if i == len(overlay_chain_parts) - 1 else f"[vtmp{i}]"
+                    overlay_expr = (
+                        f"{current_stream}{overlay_info['stream']}"
+                        f"overlay={overlay_info['x']}:{overlay_info['y']}:"
+                        f"enable='between(t,{overlay_info['start']},{overlay_info['end']})'{out_stream}"
+                    )
+                    full_filter += f";{overlay_expr}"
+                    current_stream = out_stream
+            else:
+                # No stickers: video -> [v] -> subtitle -> [vout]
+                full_filter = f"{video_filter};[v]{subtitle_filter}[vout]"
+
+            # Calculate audio stream index (0=asset, 1..N=stickers, N+1=audio)
+            audio_stream_index = len(sticker_filters) + 1
 
             if Path(audio_path).exists():
                 cmd = (
                     f'ffmpeg -y '
                     f'{video_input}'
                     f'-filter_complex "{full_filter}" '
-                    f'-map "[vout]" -map 1:a '
+                    f'-map "[vout]" -map {audio_stream_index}:a '
                     f'-t {duration:.3f} '
                     f'-c:v libx264 -preset fast -crf 23 '
                     f'-c:a aac -b:a 128k '

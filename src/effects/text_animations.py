@@ -161,6 +161,33 @@ def generate_scale(
     return f"{base}:fontsize='{size_expr}'"
 
 
+def generate_flashing(
+    text: str,
+    start: float,
+    duration: float,
+    color: str,
+    font_size: int,
+    x: str,
+    y: str,
+    flash_speed: float = 2.0,
+    config: dict[str, Any] | None = None,
+) -> str:
+    if flash_speed <= 0 or flash_speed > 10.0:
+        raise ValueError("Invalid flash speed, must be between 0 and 10.0")
+
+    normalized_color = _normalize_color(color)
+    rgb = normalized_color[2:]
+    base = _base_drawtext(text, font_size, x, y, normalized_color, config)
+    
+    # Alpha oscillates between 0x40 (64) and 0xFF (255) to preserve readability
+    # sin(t * speed * PI) goes from -1 to 1
+    # We map it to 0.25 to 1.0 alpha
+    alpha_expr = f"191*(0.5*sin((t-{start:.1f})*{flash_speed:.1f}*PI)+0.5)+64"
+    flash_color_expr = f"0x{rgb}%{{eif\\:{alpha_expr}\\:x\\:2}}"
+    
+    return f"{base}:fontcolor_expr='{flash_color_expr}'"
+
+
 def generate_text_animation(
     animation: str,
     text: str,
@@ -179,4 +206,6 @@ def generate_text_animation(
         return generate_slide(text, start, duration, color, font_size, x, y, config=config, **kwargs)
     if animation == "scale":
         return generate_scale(text, start, duration, color, font_size, x, y, config=config, **kwargs)
+    if animation == "flashing":
+        return generate_flashing(text, start, duration, color, font_size, x, y, config=config, **kwargs)
     raise ValueError(f"Unsupported animation preset: {animation}")
