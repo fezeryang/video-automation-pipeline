@@ -146,3 +146,203 @@ def test_build_overlay_filter_rejects_zero_duration() -> None:
             sticker_width=200,
             sticker_height=100,
         )
+
+
+# Integration tests for Step5 sticker rendering
+
+
+def test_step5_extract_sticker_effects_from_segment(tmp_path: Path) -> None:
+    """Test extraction of sticker metadata from segment visual_plan."""
+    from src.core.models import Segment, VisualPlan, OverlayItem
+    from src.steps.step5_render import _extract_sticker_effects
+
+    sticker_path = tmp_path / "sticker.gif"
+    _create_gif(sticker_path, (100, 100))
+
+    segment = Segment(
+        segment_key="test#1",
+        content_key="test",
+        index=1,
+        start=0.0,
+        end=3.0,
+        duration=3.0,
+        text="Test segment",
+        visual_plan=VisualPlan(
+            overlay=[
+                OverlayItem(
+                    kind="sticker",
+                    extra={
+                        "asset_path": str(sticker_path),
+                        "anchor": "top-right",
+                        "scale": 0.5,
+                        "transparency": 0.9,
+                        "start_time": 0.5,
+                        "duration": 2.0,
+                    },
+                )
+            ]
+        ),
+    )
+
+    result = _extract_sticker_effects(segment)
+
+    assert len(result) == 1
+    assert result[0]["asset_path"] == str(sticker_path)
+    assert result[0]["anchor"] == "top-right"
+    assert result[0]["scale"] == 0.5
+    assert result[0]["transparency"] == 0.9
+    assert result[0]["start_time"] == 0.5
+    assert result[0]["duration"] == 2.0
+
+
+def test_step5_extract_sticker_ignores_non_sticker_overlay(tmp_path: Path) -> None:
+    """Test that non-sticker overlay items are ignored."""
+    from src.core.models import Segment, VisualPlan, OverlayItem
+    from src.steps.step5_render import _extract_sticker_effects
+
+    segment = Segment(
+        segment_key="test#1",
+        content_key="test",
+        index=1,
+        start=0.0,
+        end=3.0,
+        duration=3.0,
+        text="Test segment",
+        visual_plan=VisualPlan(
+            overlay=[
+                OverlayItem(kind="subtitle_emphasis", extra={"tokens": ["test"]}),
+                OverlayItem(kind="highlight", extra={"target": "center"}),
+            ]
+        ),
+    )
+
+    result = _extract_sticker_effects(segment)
+
+    assert len(result) == 0
+
+
+def test_step5_extract_sticker_handles_missing_asset_path(tmp_path: Path) -> None:
+    """Test that stickers without asset_path are skipped with warning."""
+    from src.core.models import Segment, VisualPlan, OverlayItem
+    from src.steps.step5_render import _extract_sticker_effects
+
+    segment = Segment(
+        segment_key="test#1",
+        content_key="test",
+        index=1,
+        start=0.0,
+        end=3.0,
+        duration=3.0,
+        text="Test segment",
+        visual_plan=VisualPlan(
+            overlay=[
+                OverlayItem(kind="sticker", extra={"anchor": "center"}),
+            ]
+        ),
+    )
+
+    result = _extract_sticker_effects(segment)
+
+    assert len(result) == 0
+
+
+def test_step5_build_sticker_filter_validates_gif(tmp_path: Path) -> None:
+    """Test that _build_sticker_filter validates GIF and returns None for invalid files."""
+    from src.steps.step5_render import _build_sticker_filter
+
+    # Invalid file (doesn't exist)
+    result = _build_sticker_filter(
+        "/nonexistent/sticker.gif", 1, 0.5, 1.0, "center", 0.0, 2.0, 1080, 1920
+    )
+
+    assert result is None
+
+
+def test_step5_build_sticker_filter_returns_correct_tuple(tmp_path: Path) -> None:
+    """Test that _build_sticker_filter returns correct tuple for valid GIF."""
+    from src.steps.step5_render import _build_sticker_filter
+
+    sticker_path = tmp_path / "valid.gif"
+    _create_gif(sticker_path, (200, 100))
+
+    result = _build_sticker_filter(
+        str(sticker_path), 1, 0.5, 0.8, "center", 0.0, 2.0, 1080, 1920
+    )
+
+    assert result is not None
+    filter_str, x_pos, y_pos, start_time, end_time, sticker_index = result
+
+    # Check filter string contains expected elements
+    assert "[1:v]format=rgba" in filter_str
+    assert "scale=iw*0.5:ih*0.5" in filter_str
+    assert "colorchannelmixer=aa=0.8" in filter_str
+    assert "[stk1]" in filter_str
+
+    # Check position (centered, 200*0.5=100 width, 100*0.5=50 height)
+    assert x_pos == int((1080 - 100) / 2)
+    assert y_pos == int((1920 - 50) / 2)
+
+    # Check timing
+    assert start_time == 0.0
+    assert end_time == 2.0
+    assert sticker_index == 1
+
+
+def test_step5_build_sticker_filter_handles_different_anchors(tmp_path: Path) -> None:
+    """Test anchor positioning logic in _build_sticker_filter."""
+    from src.steps.step5_render import _build_sticker_filter
+
+    sticker_path = tmp_path / "valid.gif"
+    _create_gif(sticker_path, (200, 100))
+
+    # Test top-left
+    result = _build_sticker_filter(
+        str(sticker_path), 1, 1.0, 1.0, "top-left", 0.0, 1.0, 1080, 1920
+    )
+    assert result is not None
+    _, x_pos, y_pos, _, _, _ = result
+    assert x_pos == 0
+    assert y_pos == 0
+
+    # Test bottom-right
+    result = _build_sticker_filter(
+        str(sticker_path), 1, 1.0, 1.0, "bottom-right", 0.0, 1.0, 1080, 1920
+    )
+    assert result is not None
+    _, x_pos, y_pos, _, _, _ = result
+    assert x_pos == 1080 - 200
+    assert y_pos == 1920 - 100
+
+
+def test_step5_subtitle_emphasis_tokens_are_deduped_without_extra_lines() -> None:
+    from src.core.models import GlobalStyle, OverlayItem, Segment, VisualPlan
+    from src.steps.step5_render import _build_subtitle_filter
+
+    text = "AI正在推动效率增长"
+    segment = Segment(
+        segment_key="test#1",
+        content_key="test",
+        index=1,
+        start=0.0,
+        end=4.0,
+        duration=4.0,
+        text=text,
+        visual_plan=VisualPlan(
+            type="template",
+            overlay=[
+                OverlayItem(
+                    kind="subtitle_emphasis",
+                    target="subtitle",
+                    strength=0.8,
+                    extra={"tokens": ["效率", "效率", "增长", text]},
+                )
+            ],
+        ),
+    )
+    style = GlobalStyle(subtitle_style="clean", font_size=48)
+
+    subtitle_filter = _build_subtitle_filter(segment, style, width=1080, height=1920)
+
+    assert subtitle_filter.count("drawtext=text='效率'") == 1
+    assert subtitle_filter.count("drawtext=text='增长'") == 1
+    assert subtitle_filter.count(f"drawtext=text='{text}'") == 1
