@@ -37,6 +37,11 @@ projects/*/assets/pexels_cache/
 projects/*/cache/
 assets/pexels_cache/
 
+# Ignore large files
+projects/yanfa_v2_4min/render/final.concat.mp4
+test_agent_project/render/final.mp4
+test_insurance_pension/render/final.mp4
+
 echo "projects/yanfa_v2_4min/render/final.concat.mp4" >> .gitignore
 echo "test_agent_project/render/final.mp4" >> .gitignore
 echo "test_insurance_pension/render/final.mp4" >> .gitignore
