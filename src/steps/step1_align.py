@@ -43,7 +43,11 @@ def transcribe_with_whisper_api(audio_path: str) -> List[dict]:
         )
 
     segments = []
-    for seg in response.segments:
+    response_segments = response.segments
+    if response_segments is None:
+        response_segments = []
+
+    for seg in response_segments:
         segments.append({
             "start": seg.start,
             "end": seg.end,
@@ -62,7 +66,7 @@ def transcribe_with_whisper_local(audio_path: str, model_size: str = "base") -> 
     使用本地 openai-whisper 转写，返回带时间戳的 segments 列表。
     """
     try:
-        import whisper
+        import whisper  # type: ignore[import-not-found]
     except ImportError:
         raise ImportError("本地 whisper 未安装，请运行: pip install openai-whisper")
 
@@ -199,6 +203,8 @@ def run_step1(
     whisper_model: str = "base",
     min_segment_duration: float = 1.5,
     max_segment_duration: float = 8.0,
+    video_width: int = 1080,
+    subtitle_font_size: int = 48,
 ) -> List[SRTEntry]:
     """
     执行 Step 1：音频 → SRT 字幕
@@ -236,8 +242,19 @@ def run_step1(
         entries = whisper_segments_to_srt(whisper_segs)
 
     # 3. 合并过短段 & 拆分过长段
-    entries = merge_short_segments(entries, min_duration=min_segment_duration)
-    entries = split_long_segments(entries, max_duration=max_segment_duration)
+    entries = merge_short_segments(
+        entries,
+        min_duration=min_segment_duration,
+        video_width=video_width,
+        font_size=subtitle_font_size,
+        max_duration=max_segment_duration,
+    )
+    entries = split_long_segments(
+        entries,
+        max_duration=max_segment_duration,
+        video_width=video_width,
+        font_size=subtitle_font_size,
+    )
 
     # 4. 验证
     issues = validate_srt(entries)

@@ -12,59 +12,70 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 
-# ─────────────────────────────────────────────
-# API Keys（从环境变量或直接配置）
-# ─────────────────────────────────────────────
-DEEPSEEK_API_KEY = os.environ.get("DEEPSEEK_API_KEY", "sk-6e78d52fb0da4d7c99d40b2e02008e7a")
+DEEPSEEK_API_KEY = os.environ.get("DEEPSEEK_API_KEY", "sk-5c452863194d4d4e99ca8267b6d93279")
 DEEPSEEK_BASE_URL = "https://api.deepseek.com/v1"
 DEEPSEEK_MODEL = "deepseek-chat"
 
-ELEVENLABS_API_KEY = os.environ.get("ELEVENLABS_API_KEY", "sk_a18b547ab251af0e961db248ac314cd7d8c410b4316d74e3")
+ELEVENLABS_API_KEY = os.environ.get("ELEVENLABS_API_KEY", "sk_ee5eff83b374a37da86f2feb99ad3ae3ac6dfb205a3ec262")
 
-# ElevenLabs 推荐声音 ID（中文友好）
+PEXELS_API_KEY = os.environ.get("PEXELS_API_KEY", "sYaqkHNXDIvfR1snW3nuqcox1fM0sDVZQofTOd2afs7G9WU4xl1gkARB")
+
 ELEVENLABS_VOICES = {
-    "rachel": "21m00Tcm4TlvDq8ikWAM",       # 女声，清晰
-    "adam": "pNInz6obpgDQGcFmaJgB",          # 男声，专业
-    "bella": "EXAVITQu4vr4xnSDxMaL",         # 女声，温柔
-    "elli": "MF3mGyEYCl7XYWbV9V6O",          # 女声，活泼
-    "josh": "TxGEqnHWrfWFTfGW9XjX",          # 男声，深沉
-    "arnold": "VR6AewLTigWG4xSOukaG",        # 男声，有力
-    "default": "21m00Tcm4TlvDq8ikWAM",       # 默认使用 rachel
+    "rachel": "21m00Tcm4TlvDq8ikWAM",
+    "adam": "pNInz6obpgDQGcFmaJgB",
+    "bella": "EXAVITQu4vr4xnSDxMaL",
+    "elli": "MF3mGyEYCl7XYWbV9V6O",
+    "josh": "TxGEqnHWrfWFTfGW9XjX",
+    "arnold": "VR6AewLTigWG4xSOukaG",
+    "default": "21m00Tcm4TlvDq8ikWAM",
 }
 
 
 @dataclass
+class StabilityConfig:
+    api_timeout: float = 30.0
+    api_connect_timeout: float = 10.0
+    max_retries: int = 3
+    retry_base_delay: float = 1.0
+    retry_max_delay: float = 60.0
+    retry_exponential_base: float = 2.0
+    circuit_breaker_threshold: int = 5
+    circuit_breaker_recovery_timeout: float = 60.0
+    download_timeout: float = 120.0
+    download_chunk_size: int = 65536
+
+
+DEFAULT_STABILITY = StabilityConfig()
+
+
+@dataclass
 class APIConfig:
-    """API 配置"""
-    # LLM
-    llm_provider: str = "deepseek"           # deepseek / openai
+    llm_provider: str = "deepseek"
     llm_model: str = DEEPSEEK_MODEL
     llm_api_key: str = DEEPSEEK_API_KEY
     llm_base_url: str = DEEPSEEK_BASE_URL
-
-    # TTS
-    tts_provider: str = "elevenlabs"         # elevenlabs / openai
+    
+    tts_provider: str = "elevenlabs"
     elevenlabs_api_key: str = ELEVENLABS_API_KEY
     elevenlabs_voice_id: str = ELEVENLABS_VOICES["rachel"]
-    elevenlabs_model: str = "eleven_multilingual_v2"  # 支持中文
-
-    # OpenAI 备用
+    elevenlabs_model: str = "eleven_multilingual_v2"
+    
     openai_api_key: str = os.environ.get("OPENAI_API_KEY", "")
     openai_tts_voice: str = "alloy"
-
+    
+    stability: StabilityConfig = field(default_factory=StabilityConfig)
+    
     def get_llm_client(self):
-        """获取 LLM 客户端（OpenAI 兼容）"""
         from openai import OpenAI
         return OpenAI(
             api_key=self.llm_api_key,
             base_url=self.llm_base_url,
+            timeout=self.stability.api_timeout,
         )
-
+    
     def get_elevenlabs_client(self):
-        """获取 ElevenLabs 客户端"""
         from elevenlabs import ElevenLabs
         return ElevenLabs(api_key=self.elevenlabs_api_key)
 
 
-# 全局默认配置实例
 DEFAULT_CONFIG = APIConfig()

@@ -311,6 +311,9 @@ class GlobalStyle:
     subtitle_bg: bool = True
     subtitle_bg_color: str = "black@0.5"
     style_version: str = "v1"
+    # Precedence: CLI > GUI/Session Config > Manifest Defaults
+    # Default: True (Backward compatible, effects ON by default)
+    enable_subtitle_effects: bool = True
 
     @property
     def resolution_w(self) -> int:
@@ -329,7 +332,8 @@ class GlobalStyle:
         return (
             f"{self.subtitle_style}|{self.motion_preset}|"
             f"{self.fps}|{self.font_size}|{self.font_color}|"
-            f"{self.subtitle_bg}|{self.subtitle_bg_color}|{self.style_version}"
+            f"{self.subtitle_bg}|{self.subtitle_bg_color}|"
+            f"{self.enable_subtitle_effects}|{self.style_version}"
         )
 
 

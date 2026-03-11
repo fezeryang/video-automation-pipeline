@@ -54,8 +54,10 @@ def parse_args():
                         choices=["alloy", "echo", "fable", "onyx", "nova", "shimmer"])
     parser.add_argument("--llm-model", default="deepseek-chat", help="LLM 模型")
     parser.add_argument("--local-whisper", action="store_true", help="使用本地 Whisper")
+    parser.add_argument("--no-subtitle-effects", action="store_true", help="禁用字幕渐变和高亮效果")
     parser.add_argument("--whisper-model", default="base",
                         choices=["tiny", "base", "small", "medium", "large"])
+    parser.add_argument("--dry-run", action="store_true", help="仅验证参数和目录，不执行实际构建")
     return parser.parse_args()
 
 
@@ -106,11 +108,17 @@ def main():
     logger.info(f"时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     logger.info("=" * 60)
 
+    if args.dry_run:
+        logger.info("Dry run mode enabled. Skipping execution steps.")
+        logger.info("Dry run successful!")
+        return
+
     # 全局样式
     w, h = get_resolution(args.aspect_ratio)
     style = GlobalStyle(
         aspect_ratio=args.aspect_ratio,
         resolution=f"{w}x{h}",
+        enable_subtitle_effects=not args.no_subtitle_effects,
     )
 
     # ── PDF 前置流程 ──
@@ -189,8 +197,6 @@ def main():
         enable_pexels_photo=True,
         enable_ai_image=not args.no_ai_image,
     )
-#KM|
-#TQ|    # ── Step 5: 渲染片段 ──
 
     # ── Step 5: 渲染片段 ──
     from src.steps.step5_render import run_step5

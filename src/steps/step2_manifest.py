@@ -8,13 +8,18 @@ Step 2：SRT → Manifest 生成（v2）
   - 支持短字幕合并（< min_duration）和长字幕拆分（> max_duration）
 """
 from __future__ import annotations
-import re
 import os
 from typing import List, Optional, Dict
 from datetime import datetime
 
 from src.core.models import Manifest, Segment, AudioRef, GlobalStyle
-from src.utils.srt_utils import parse_srt, SRTEntry
+from src.utils.srt_utils import (
+    parse_srt,
+    SRTEntry,
+    estimate_text_width_px,
+    split_text_deterministic,
+    _get_safe_subtitle_width,
+)
 from src.utils.logger import get_logger
 
 logger = get_logger("step2_manifest")
@@ -42,7 +47,13 @@ def _assign_occurrence_index(entries: List[SRTEntry]) -> List[Dict]:
     return result
 
 
-def _merge_short_entries(items: List[Dict], min_duration: float) -> List[Dict]:
+def _merge_short_entries(
+    items: List[Dict],
+    min_duration: float,
+    safe_width_px: int,
+    font_size: int,
+    max_duration: float,
+) -> List[Dict]:
     """
     合并过短的条目（< min_duration）到相邻段。
     合并规则：优先合并到前一段；若是第一段则合并到后一段。
@@ -62,18 +73,34 @@ def _merge_short_entries(items: List[Dict], min_duration: float) -> List[Dict]:
                 # 合并到前一段
                 prev = merged[-1]
                 prev_entry = prev["entry"]
-                prev_entry.end = entry.end
-                prev_entry.text = prev_entry.text + " " + entry.text
-                prev["content_key"] = Segment.compute_content_key(prev_entry.text)
-                logger.debug(f"  合并短段 [{entry.text[:20]}] → 前一段")
+                merged_text = f"{prev_entry.text} {entry.text}".strip()
+                merged_duration = entry.end - prev_entry.start
+                if (
+                    estimate_text_width_px(merged_text, font_size) <= safe_width_px
+                    and merged_duration <= max_duration
+                ):
+                    prev_entry.end = entry.end
+                    prev_entry.text = merged_text
+                    prev["content_key"] = Segment.compute_content_key(prev_entry.text)
+                    logger.debug(f"  合并短段 [{entry.text[:20]}] → 前一段")
+                else:
+                    merged.append(item)
             elif i + 1 < len(items):
                 # 合并到后一段
                 next_item = items[i + 1]
                 next_entry = next_item["entry"]
-                next_entry.start = entry.start
-                next_entry.text = entry.text + " " + next_entry.text
-                next_item["content_key"] = Segment.compute_content_key(next_entry.text)
-                logger.debug(f"  合并短段 [{entry.text[:20]}] → 后一段")
+                merged_text = f"{entry.text} {next_entry.text}".strip()
+                merged_duration = next_entry.end - entry.start
+                if (
+                    estimate_text_width_px(merged_text, font_size) <= safe_width_px
+                    and merged_duration <= max_duration
+                ):
+                    next_entry.start = entry.start
+                    next_entry.text = merged_text
+                    next_item["content_key"] = Segment.compute_content_key(next_entry.text)
+                    logger.debug(f"  合并短段 [{entry.text[:20]}] → 后一段")
+                else:
+                    merged.append(item)
         else:
             merged.append(item)
         i += 1
@@ -81,7 +108,12 @@ def _merge_short_entries(items: List[Dict], min_duration: float) -> List[Dict]:
     return merged
 
 
-def _split_long_entries(items: List[Dict], max_duration: float) -> List[Dict]:
+def _split_long_entries(
+    items: List[Dict],
+    max_duration: float,
+    safe_width_px: int,
+    font_size: int,
+) -> List[Dict]:
     """
     拆分过长的条目（> max_duration）。
     """
@@ -89,22 +121,22 @@ def _split_long_entries(items: List[Dict], max_duration: float) -> List[Dict]:
     for item in items:
         entry = item["entry"]
         duration = entry.end - entry.start
+        width_px = estimate_text_width_px(entry.text, font_size)
 
-        if duration <= max_duration:
+        if duration <= max_duration and width_px <= safe_width_px:
             result.append(item)
             continue
 
-        # 尝试按标点分割
-        parts = re.split(r'([，。！？,!?;；])', entry.text)
-        sentences = []
-        buf = ""
-        for p in parts:
-            buf += p
-            if re.match(r'[，。！？,!?;；]', p) and buf.strip():
-                sentences.append(buf.strip())
-                buf = ""
-        if buf.strip():
-            sentences.append(buf.strip())
+        sentences = split_text_deterministic(
+            text=entry.text,
+            safe_width_px=safe_width_px,
+            font_size=font_size,
+        )
+
+        if len(sentences) <= 1:
+            n = max(2, int(duration / max_duration) + 1)
+            text_value = entry.text.strip() or "[split]"
+            sentences = [text_value] * n
 
         if len(sentences) >= 2:
             n = len(sentences)
@@ -113,24 +145,12 @@ def _split_long_entries(items: List[Dict], max_duration: float) -> List[Dict]:
                 new_entry = SRTEntry(
                     index=entry.index,
                     start=round(entry.start + j * seg_dur, 3),
-                    end=round(entry.start + (j + 1) * seg_dur, 3),
+                    end=round(entry.end if j == n - 1 else (entry.start + (j + 1) * seg_dur), 3),
                     text=sent,
                 )
                 ck = Segment.compute_content_key(sent)
                 result.append({"entry": new_entry, "content_key": ck, "occurrence_index": 0})
             logger.debug(f"  拆分长段 [{entry.text[:20]}...] → {n} 段")
-        else:
-            n = max(2, int(duration / max_duration) + 1)
-            seg_dur = duration / n
-            for j in range(n):
-                new_entry = SRTEntry(
-                    index=entry.index,
-                    start=round(entry.start + j * seg_dur, 3),
-                    end=round(entry.start + (j + 1) * seg_dur, 3),
-                    text=entry.text if j == 0 else f"[{j+1}]",
-                )
-                ck = Segment.compute_content_key(new_entry.text)
-                result.append({"entry": new_entry, "content_key": ck, "occurrence_index": 0})
 
     # 重新分配 occurrence_index
     count: Dict[str, int] = {}
@@ -167,10 +187,23 @@ def srt_to_manifest(
         raise ValueError(f"SRT 文件为空或解析失败: {srt_path}")
     logger.info(f"  解析 SRT: {len(entries)} 条")
 
+    safe_width_px = _get_safe_subtitle_width(global_style.resolution_w, global_style.font_size)
+
     items = _assign_occurrence_index(entries)
-    items = _merge_short_entries(items, min_duration)
+    items = _merge_short_entries(
+        items,
+        min_duration=min_duration,
+        safe_width_px=safe_width_px,
+        font_size=global_style.font_size,
+        max_duration=max_duration,
+    )
     logger.info(f"  合并短段后: {len(items)} 条")
-    items = _split_long_entries(items, max_duration)
+    items = _split_long_entries(
+        items,
+        max_duration=max_duration,
+        safe_width_px=safe_width_px,
+        font_size=global_style.font_size,
+    )
     logger.info(f"  拆分长段后: {len(items)} 条")
 
     segments: List[Segment] = []

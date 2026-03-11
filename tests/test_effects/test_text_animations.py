@@ -474,3 +474,198 @@ def test_generate_sticker_overlay_short_segment_strict_timing() -> None:
         segment_duration=0.4,
     )
     assert overlay_too_short is None, "Should skip sticker for segments < 0.5s"
+
+
+# ─────────────────────────────────────────────
+# SRT Utils Text Splitting and Width Tests
+# ─────────────────────────────────────────────
+from src.utils.srt_utils import (
+    split_text_deterministic,
+    merge_short_segments,
+    split_long_segments,
+    estimate_text_width_px,
+)
+from src.core.models import SRTEntry
+
+
+def test_split_text_deterministic_punctuation_split() -> None:
+    """split_text_deterministic splits long text at Chinese punctuation."""
+    # Long text that needs splitting, with punctuation
+    text = "这是第一句，这是第二句。这是第三句！这是第四句？这是第五句；这是第六句："
+    safe_width = 400  # Small width to force splits
+    font_size = 48
+    
+    lines = split_text_deterministic(text, safe_width, font_size)
+    
+    # Should split into multiple lines
+    assert len(lines) > 1
+    
+    # Each line should respect width constraint
+    for line in lines:
+        width = estimate_text_width_px(line, font_size)
+        assert width <= safe_width + font_size, f"Line '{line}' exceeds safe width: {width} > {safe_width}"
+    
+    # Verify text preserved after rejoining
+    rejoined = "".join(lines).replace(" ", "")
+    original = text.replace(" ", "")
+    assert rejoined == original
+
+
+def test_split_text_deterministic_word_boundary() -> None:
+    """split_text_deterministic splits long English text at word boundaries (spaces)."""
+    text = "The quick brown fox jumps over the lazy dog and continues running through the forest"
+    safe_width = 500  # Small width to force splits
+    font_size = 48
+    
+    lines = split_text_deterministic(text, safe_width, font_size)
+    
+    # Should split into multiple lines
+    assert len(lines) > 1
+    
+    # Each line should respect width constraint
+    for line in lines:
+        width = estimate_text_width_px(line, font_size)
+        assert width <= safe_width + font_size, f"Line '{line}' exceeds safe width: {width} > {safe_width}"
+    
+    # Verify text preserved after rejoining
+    rejoined = " ".join(lines)
+    assert rejoined == text
+
+
+def test_split_text_deterministic_no_punctuation() -> None:
+    """split_text_deterministic handles text with no punctuation or spaces (hard split)."""
+    # Long continuous text with no punctuation marks or spaces
+    text = "人工智能技术正在重塑医疗诊断教育服务效率提升这是一个非常长的字幕需要自动换行避免超出画面边界"
+    safe_width = 400  # Small width to force splits
+    font_size = 48
+    
+    lines = split_text_deterministic(text, safe_width, font_size)
+    
+    # Should split into multiple lines even without punctuation
+    assert len(lines) > 1
+    
+    # Each line should respect width constraint (with small tolerance for edge cases)
+    for line in lines:
+        width = estimate_text_width_px(line, font_size)
+        # Allow one character overflow for hard splits
+        assert width <= safe_width + font_size * 1.5, f"Line '{line}' exceeds safe width: {width} > {safe_width}"
+    
+    # Verify no text lost
+    rejoined = "".join(lines)
+    assert len(rejoined) == len(text)
+
+
+def test_merge_short_segments_respects_safe_width() -> None:
+    """merge_short_segments does not merge if resulting text exceeds safe width."""
+    # Create two short segments where merging would exceed safe width
+    entries = [
+        SRTEntry(index=1, start=0.0, end=0.8, text="这是一个非常长的字幕文本内容"),
+        SRTEntry(index=2, start=0.8, end=1.5, text="这是第二条非常长的字幕文本"),
+    ]
+    
+    video_width = 1080
+    font_size = 48
+    safe_width = int(video_width * 0.92)  # 993px
+    
+    # First segment is short (<1.0s), but merging would make text too wide
+    merged = merge_short_segments(
+        entries, 
+        min_duration=1.0, 
+        video_width=video_width, 
+        font_size=font_size
+    )
+    
+    # Should NOT merge due to width constraint
+    assert len(merged) == 2, "Should not merge when combined text exceeds safe width"
+    assert merged[0].text == "这是一个非常长的字幕文本内容"
+    assert merged[1].text == "这是第二条非常长的字幕文本"
+
+
+def test_split_long_segments_uses_safe_width() -> None:
+    """split_long_segments splits based on safe width, not just duration."""
+    # Create a segment with very long text that exceeds safe width
+    long_text = "人工智能正在重塑医疗诊断与教育服务效率这是一个非常长的字幕需要自动换行避免超出画面边界"
+    
+    entries = [
+        SRTEntry(index=1, start=0.0, end=5.0, text=long_text),  # Duration OK but text too wide
+    ]
+    
+    video_width = 1080
+    font_size = 48
+    safe_width = int(video_width * 0.92)  # 993px
+    
+    # Text width exceeds safe_width
+    text_width = estimate_text_width_px(long_text, font_size)
+    assert text_width > safe_width, "Test setup: text should exceed safe width"
+    
+    # split_long_segments should split based on width even if duration is acceptable
+    result = split_long_segments(
+        entries,
+        max_duration=8.0,  # Duration is fine (5.0 < 8.0)
+        video_width=video_width,
+        font_size=font_size
+    )
+    
+    # Should split into multiple segments due to width constraint
+    assert len(result) > 1, "Should split long text even if duration is acceptable"
+    
+    # Each segment's text should respect safe width
+    for seg in result:
+        seg_width = estimate_text_width_px(seg.text, font_size)
+        assert seg_width <= safe_width + font_size, f"Segment text '{seg.text}' exceeds safe width: {seg_width} > {safe_width}"
+
+
+# ─────────────────────────────────────────────
+# Effect Toggle Regression Tests (enable_subtitle_effects)
+# ─────────────────────────────────────────────
+def test_enable_subtitle_effects_false_removes_emphasis_filters() -> None:
+    """When enable_subtitle_effects=False, no yellow emphasis drawtext filters are added."""
+    segment = _make_segment(
+        "AI正在推动效率增长",
+        overlay=[
+            OverlayItem(
+                kind="subtitle_emphasis",
+                target="subtitle",
+                strength=0.8,
+                extra={"tokens": ["效率", "增长"]},
+            )
+        ],
+    )
+    style = GlobalStyle(subtitle_style="clean", font_size=48, enable_subtitle_effects=False)
+
+    subtitle_filter = _build_subtitle_filter(segment, style, width=1080, height=1920)
+
+    # Main subtitle should still be present
+    assert "drawtext=text='AI正在推动效率增长'" in subtitle_filter or "drawtext=text='AI正在推动效率增长\\nAI正在推动效率增长'" in subtitle_filter
+
+    # Emphasis tokens should NOT be rendered in yellow
+    assert "drawtext=text='效率'" not in subtitle_filter
+    assert "drawtext=text='增长'" not in subtitle_filter
+    assert ":fontcolor=yellow" not in subtitle_filter
+
+
+def test_enable_subtitle_effects_true_preserves_emphasis_filters() -> None:
+    """When enable_subtitle_effects=True (default), yellow emphasis filters are preserved."""
+    segment = _make_segment(
+        "AI正在推动效率增长",
+        overlay=[
+            OverlayItem(
+                kind="subtitle_emphasis",
+                target="subtitle",
+                strength=0.8,
+                extra={"tokens": ["效率", "增长"]},
+            )
+        ],
+    )
+    style = GlobalStyle(subtitle_style="clean", font_size=48, enable_subtitle_effects=True)
+
+    subtitle_filter = _build_subtitle_filter(segment, style, width=1080, height=1920)
+
+    # Main subtitle should be present
+    assert "drawtext=text='AI正在推动效率增长'" in subtitle_filter or "drawtext=text='AI正在推动效率增长\\nAI正在推动效率增长'" in subtitle_filter
+
+    # Emphasis tokens SHOULD be rendered in yellow
+    assert "drawtext=text='效率'" in subtitle_filter
+    assert "drawtext=text='增长'" in subtitle_filter
+    assert ":fontcolor=yellow" in subtitle_filter
+    assert ":borderw=2" in subtitle_filter

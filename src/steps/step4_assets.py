@@ -23,10 +23,11 @@ Pexels 配置：
 from __future__ import annotations
 import os
 import hashlib
+import re
 import shutil
 import subprocess
 from pathlib import Path
-from typing import List, Optional, Tuple
+from typing import List, Optional, Tuple, Literal
 
 from openai import OpenAI
 
@@ -34,6 +35,83 @@ from src.core.models import Manifest, Segment, VisualPlan, AssetRef
 from src.utils.logger import get_logger
 
 logger = get_logger("step4_assets")
+
+
+SEMANTIC_HINTS = {
+    "ai": ["artificial intelligence", "machine learning", "digital technology"],
+    "人工智能": ["artificial intelligence", "machine learning", "digital technology"],
+    "chatgpt": ["chatbot interface", "large language model"],
+    "sora": ["ai video generation", "digital media"],
+    "医疗": ["medical diagnosis", "hospital doctor"],
+    "诊断": ["medical diagnosis", "healthcare technology"],
+    "教育": ["classroom learning", "education technology"],
+    "金融": ["financial market", "business analytics"],
+    "数据": ["data analytics", "business chart"],
+    "图表": ["data visualization", "statistics chart"],
+    "机器人": ["robot automation", "smart factory"],
+    "自动驾驶": ["self driving car", "autonomous vehicle"],
+}
+
+PROMPT_STOPWORDS = {
+    "the", "and", "for", "with", "that", "this", "from", "into", "about", "vertical", "quality",
+    "high", "clean", "modern", "visual", "scene", "style", "background", "cinematic",
+}
+
+
+def _normalize_keywords(raw_keywords: List[str], max_count: int = 6) -> List[str]:
+    result: List[str] = []
+    seen = set()
+    for raw in raw_keywords:
+        if not isinstance(raw, str):
+            continue
+        kw = re.sub(r"\s+", " ", raw.strip().lower()).replace("_", " ")
+        if not kw or kw in seen:
+            continue
+        seen.add(kw)
+        result.append(kw)
+        if len(result) >= max_count:
+            break
+    return result
+
+
+def _extract_prompt_terms(prompt: str, max_count: int = 3) -> List[str]:
+    if not prompt:
+        return []
+    terms = []
+    for token in re.findall(r"[a-zA-Z]{4,}", prompt.lower()):
+        if token in PROMPT_STOPWORDS:
+            continue
+        terms.append(token)
+        if len(terms) >= max_count:
+            break
+    return terms
+
+
+def _expand_semantic_keywords(base_keywords: List[str], prompt: str, segment_text: str) -> List[str]:
+    corpus = f"{' '.join(base_keywords)} {prompt} {segment_text}".lower()
+    expanded = list(base_keywords)
+
+    for trigger, mapped in SEMANTIC_HINTS.items():
+        if trigger in corpus:
+            expanded.extend(mapped)
+
+    if re.search(r"\d+|万亿|增长|下降|%", corpus):
+        expanded.extend(["data dashboard", "growth chart"])
+
+    expanded.extend(_extract_prompt_terms(prompt))
+    return _normalize_keywords(expanded)
+
+
+def _effective_visual_type(vp_type: str, keywords: List[str]) -> str:
+    if vp_type != "template":
+        return vp_type
+
+    joined = " ".join(keywords)
+    if any(token in joined for token in ("chart", "analytics", "report", "statistics")):
+        return "pdf_chart"
+    if any(token in joined for token in ("medical", "education", "finance", "technology", "robot")):
+        return "broll"
+    return "template"
 
 
 # ─────────────────────────────────────────────
@@ -182,14 +260,27 @@ def generate_ai_image(
         import requests as req
         client = OpenAI()
         logger.info(f"  AI 图片生成: {prompt[:60]}...")
+        final_size: Literal["1024x1024", "1024x1792", "1792x1024"]
+        if size == "1024x1024":
+            final_size = "1024x1024"
+        elif size == "1792x1024":
+            final_size = "1792x1024"
+        else:
+            final_size = "1024x1792"
+
         response = client.images.generate(
             model=model,
             prompt=prompt,
-            size=size,
+            size=final_size,
             quality="standard",
             n=1,
         )
-        image_url = response.data[0].url
+        data = response.data
+        if not data:
+            return None
+        image_url = data[0].url
+        if not image_url:
+            return None
         img_data = req.get(image_url, timeout=30).content
         Path(output_path).parent.mkdir(parents=True, exist_ok=True)
         with open(output_path, "wb") as f:
@@ -277,6 +368,9 @@ def resolve_asset_for_segment(
     asset_kind = "template"
     vp_type = vp.type if vp else "template"
     keywords: List[str] = (vp.keywords if vp else []) or []
+    prompt = vp.prompt if vp else ""
+    search_keywords = _expand_semantic_keywords(keywords, prompt, segment.text)
+    search_visual_type = _effective_visual_type(vp_type, search_keywords)
     segment_duration = getattr(segment, "duration", 5.0)
 
     # Pexels 缓存目录
@@ -293,12 +387,12 @@ def resolve_asset_for_segment(
 
     # ── ② Pexels 视频 ──
     # kinetic_text 不适合用视频背景（文字动画需要干净背景），跳过
-    if not asset_path and enable_pexels_video and pexels_api_key and keywords:
+    if not asset_path and enable_pexels_video and pexels_api_key and search_keywords:
         if vp_type not in ("kinetic_text",):
-            logger.info(f"  [seg {segment.index}] ② Pexels 视频搜索: {keywords[:2]}")
+            logger.info(f"  [seg {segment.index}] ② Pexels 视频搜索: {search_keywords[:2]}")
             pexels_video = fetch_pexels_video(
-                keywords=keywords,
-                visual_type=vp_type,
+                keywords=search_keywords,
+                visual_type=search_visual_type,
                 segment_duration=segment_duration,
                 download_dir=pexels_video_dir,
                 cache_dir=pexels_cache_dir,
@@ -311,11 +405,11 @@ def resolve_asset_for_segment(
                 logger.info(f"  [seg {segment.index}] ② Pexels 视频: {os.path.basename(pexels_video)}")
 
     # ── ③ Pexels 图片 ──
-    if not asset_path and enable_pexels_photo and pexels_api_key and keywords:
-        logger.info(f"  [seg {segment.index}] ③ Pexels 图片搜索: {keywords[:2]}")
+    if not asset_path and enable_pexels_photo and pexels_api_key and search_keywords:
+        logger.info(f"  [seg {segment.index}] ③ Pexels 图片搜索: {search_keywords[:2]}")
         pexels_photo = fetch_pexels_photo(
-            keywords=keywords,
-            visual_type=vp_type,
+            keywords=search_keywords,
+            visual_type=search_visual_type,
             download_dir=pexels_photo_dir,
             cache_dir=pexels_cache_dir,
             api_key=pexels_api_key,

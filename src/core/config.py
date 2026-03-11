@@ -133,6 +133,7 @@ class ProjectConfig:
 # ─────────────────────────────────────────────
 @dataclass
 class BuildParams:
+    # Precedence: CLI > GUI/Session Config > Manifest Defaults
     # 字幕分段
     min_segment_duration: float = 1.0   # 秒，低于此值自动合并
     max_segment_duration: float = 8.0   # 秒，超过此值建议拆分

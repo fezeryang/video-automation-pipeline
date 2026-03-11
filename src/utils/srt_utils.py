@@ -3,9 +3,15 @@ SRT 字幕文件解析与写入工具
 """
 from __future__ import annotations
 import re
-from typing import List
+from typing import List, Optional
 from pathlib import Path
 from src.core.models import SRTEntry
+
+try:
+    from src.steps.step5_render import _get_safe_subtitle_width
+except Exception:
+    def _get_safe_subtitle_width(video_width: int, font_size: int) -> int:
+        return int(video_width * 0.92)
 
 
 def parse_srt(path: str) -> List[SRTEntry]:
@@ -72,9 +78,79 @@ def validate_srt(entries: List[SRTEntry]) -> List[str]:
     return issues
 
 
+def _char_unit_width(char: str) -> float:
+    if char.isspace():
+        return 0.35
+    if ord(char) < 128:
+        return 0.56
+    return 1.0
+
+
+def estimate_text_width_px(text: str, font_size: int) -> float:
+    return sum(_char_unit_width(ch) for ch in text) * font_size
+
+
+def split_text_deterministic(text: str, safe_width_px: int, font_size: int) -> List[str]:
+    cleaned = re.sub(r"\s+", " ", text.strip())
+    if not cleaned:
+        return [""]
+
+    if estimate_text_width_px(cleaned, font_size) <= safe_width_px:
+        return [cleaned]
+
+    punctuation_chars = set("，。！？；：,!?;:")
+    word_break_chars = set(" \t")
+    result: List[str] = []
+    pending = cleaned
+
+    while pending:
+        if estimate_text_width_px(pending, font_size) <= safe_width_px:
+            result.append(pending)
+            break
+
+        width_px = 0.0
+        split_at = -1
+        punctuation_split = -1
+        word_split = -1
+
+        for idx, ch in enumerate(pending):
+            next_width = width_px + (_char_unit_width(ch) * font_size)
+            if next_width > safe_width_px:
+                split_at = idx
+                break
+            width_px = next_width
+            if ch in punctuation_chars:
+                punctuation_split = idx + 1
+            elif ch in word_break_chars:
+                word_split = idx + 1
+
+        if split_at == -1:
+            result.append(pending)
+            break
+
+        candidate = punctuation_split if punctuation_split > 0 else word_split
+        if candidate <= 0:
+            candidate = split_at
+        if candidate <= 0:
+            candidate = 1
+
+        chunk = pending[:candidate].strip()
+        if not chunk:
+            chunk = pending[:split_at].strip() or pending[:1]
+            candidate = max(split_at, 1)
+
+        result.append(chunk)
+        pending = pending[candidate:].strip()
+
+    return result
+
+
 def merge_short_segments(
     entries: List[SRTEntry],
     min_duration: float = 1.0,
+    video_width: int = 1080,
+    font_size: int = 48,
+    max_duration: Optional[float] = None,
 ) -> List[SRTEntry]:
     """
     合并过短字幕段（< min_duration 秒）到相邻段
@@ -83,17 +159,26 @@ def merge_short_segments(
         return entries
 
     merged: List[SRTEntry] = []
+    safe_width_px = _get_safe_subtitle_width(video_width, font_size)
     i = 0
     while i < len(entries):
         e = entries[i]
         if e.duration < min_duration and i + 1 < len(entries):
             # 合并到下一段
             next_e = entries[i + 1]
+            merged_text = f"{e.text} {next_e.text}".strip()
+            merged_duration = next_e.end - e.start
+            width_ok = estimate_text_width_px(merged_text, font_size) <= safe_width_px
+            duration_ok = max_duration is None or merged_duration <= max_duration
+            if not width_ok or not duration_ok:
+                merged.append(e)
+                i += 1
+                continue
             combined = SRTEntry(
                 index=e.index,
                 start=e.start,
                 end=next_e.end,
-                text=e.text + " " + next_e.text,
+                text=merged_text,
             )
             merged.append(combined)
             i += 2
@@ -111,42 +196,45 @@ def merge_short_segments(
 def split_long_segments(
     entries: List[SRTEntry],
     max_duration: float = 8.0,
+    video_width: int = 1080,
+    font_size: int = 48,
 ) -> List[SRTEntry]:
     """
     拆分过长字幕段（> max_duration 秒），按句号/逗号分割文本
     """
     result: List[SRTEntry] = []
+    safe_width_px = _get_safe_subtitle_width(video_width, font_size)
     for e in entries:
-        if e.duration <= max_duration:
+        text_width = estimate_text_width_px(e.text, font_size)
+        if e.duration <= max_duration and text_width <= safe_width_px:
             result.append(e)
             continue
 
-        # 尝试按标点拆分
-        parts = re.split(r"([，。！？,!?])", e.text)
-        sentences = []
-        buf = ""
-        for p in parts:
-            buf += p
-            if re.match(r"[，。！？,!?]", p) and buf.strip():
-                sentences.append(buf.strip())
-                buf = ""
-        if buf.strip():
-            sentences.append(buf.strip())
+        sentences = split_text_deterministic(
+            text=e.text,
+            safe_width_px=safe_width_px,
+            font_size=font_size,
+        )
+
+        if len(sentences) <= 1 and e.duration <= max_duration:
+            result.append(e)
+            continue
 
         if len(sentences) <= 1:
-            result.append(e)
-            continue
+            split_count = max(2, int(e.duration / max_duration) + 1)
+            text_value = e.text.strip() or "[split]"
+            sentences = [text_value] * split_count
 
         # 按文字数量比例分配时间
-        total_chars = sum(len(s) for s in sentences)
+        total_chars = max(1, sum(max(1, len(s)) for s in sentences))
         cur_start = e.start
         for i, sent in enumerate(sentences):
-            ratio = len(sent) / total_chars
+            ratio = max(1, len(sent)) / total_chars
             dur = e.duration * ratio
             sub = SRTEntry(
                 index=e.index,
                 start=round(cur_start, 3),
-                end=round(cur_start + dur, 3),
+                end=round(e.end if i == len(sentences) - 1 else (cur_start + dur), 3),
                 text=sent,
             )
             result.append(sub)

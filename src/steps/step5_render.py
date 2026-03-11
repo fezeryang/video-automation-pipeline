@@ -26,6 +26,18 @@ logger = get_logger("step5_render")
 
 
 # ─────────────────────────────────────────────
+# Overflow Safety Constants
+# ─────────────────────────────────────────────
+# Maximum subtitle width as ratio of video width (92% of video width)
+MAX_SUBTITLE_WIDTH_RATIO = 0.92
+
+# Minimum horizontal margin as percentage of video width (4%)
+MIN_MARGIN_PCT = 0.04
+
+# Maximum single token character width before forced truncation
+MAX_UNSPLITTABLE_TOKEN_WIDTH_RATIO = 0.88
+
+# ─────────────────────────────────────────────
 # FFmpeg 工具函数
 # ─────────────────────────────────────────────
 def _run_ffmpeg(cmd: str, timeout: int = 120) -> Tuple[int, str, str]:
@@ -75,6 +87,17 @@ def _estimate_text_width(text: str, font_size: int) -> float:
     return sum(_char_unit_width(ch) for ch in text) * font_size
 
 
+def _get_safe_subtitle_width(video_width: int, font_size: int) -> int:
+    """
+    Calculate safe subtitle width using width-based formula.
+    
+    Returns maximum width in pixels for subtitle text to prevent overflow.
+    Formula: max_width = video_width * MAX_SUBTITLE_WIDTH_RATIO
+    """
+    safe_width = int(video_width * MAX_SUBTITLE_WIDTH_RATIO)
+    return safe_width
+
+
 def _normalize_animation_color(color: str) -> str:
     value = color.strip()
     if value.startswith("0x"):
@@ -93,10 +116,31 @@ def _normalize_animation_color(color: str) -> str:
     return named.get(value.lower(), "0xFFFFFF")
 
 
-def _wrap_subtitle_lines(text: str, max_width_px: int, font_size: int, max_lines: int = 3) -> List[str]:
+def _wrap_subtitle_lines(text: str, max_width_px: int, font_size: int, max_lines: int = 3, video_width: int = 0) -> List[str]:
     cleaned = re.sub(r"\s+", " ", text.strip())
     if not cleaned:
         return [""]
+
+    # Check for unsplittable tokens that exceed safe bounds
+    # For CJK text, we don't treat the whole string as unsplittable if it has no spaces
+    has_cjk = any('\u4e00' <= ch <= '\u9fff' for ch in cleaned)
+    is_single_token = " " not in cleaned
+    
+    unsplittable_threshold = int(video_width * MAX_UNSPLITTABLE_TOKEN_WIDTH_RATIO) if video_width > 0 else max_width_px
+    if is_single_token and not has_cjk and _estimate_text_width(cleaned, font_size) > unsplittable_threshold:
+        # Token too long, truncate with ellipsis and log warning
+        truncated = ""
+        for ch in cleaned:
+            if _estimate_text_width(truncated + ch + "...", font_size) <= unsplittable_threshold:
+                truncated += ch
+            else:
+                break
+        truncated += "..."
+        logger.warning(
+            f"Unsplittable token exceeds safe width. Original: '{cleaned[:50]}...', "
+            f"Truncated: '{truncated}'"
+        )
+        return [truncated]
 
     lines: List[str] = []
     pending = cleaned
@@ -357,12 +401,14 @@ def _build_motion_filter(
 # ─────────────────────────────────────────────
 def _build_subtitle_filter(segment: Segment, style: GlobalStyle, width: int, height: int) -> str:
     text = segment.text
-    horizontal_margin = max(24, int(width * 0.04))
+    horizontal_margin = max(24, int(width * MIN_MARGIN_PCT))
+    safe_width = _get_safe_subtitle_width(width, style.font_size)
     lines = _wrap_subtitle_lines(
         text,
-        max_width_px=max(120, width - horizontal_margin * 2),
+        max_width_px=safe_width,
         font_size=style.font_size,
         max_lines=3,
+        video_width=width,
     )
     wrapped_text = "\n".join(lines)
     escaped = _escape_ffmpeg_text(wrapped_text)
@@ -375,6 +421,10 @@ def _build_subtitle_filter(segment: Segment, style: GlobalStyle, width: int, hei
     font_path = _resolve_cjk_font_path()
     font_file = f":fontfile='{font_path}'" if font_path else ""
     emphasis_tokens = _extract_subtitle_emphasis_tokens(segment)
+
+    # Skip emphasis filters if subtitle effects are disabled
+    if not getattr(style, 'enable_subtitle_effects', True):
+        emphasis_tokens = []
 
     # 检查是否使用动画预设
     if style.subtitle_style in ["fade", "slide", "scale", "flashing"]:
