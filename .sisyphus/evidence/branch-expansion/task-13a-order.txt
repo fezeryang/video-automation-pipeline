@@ -1,0 +1,183 @@
+TASK 13A: DEPENDENCY-ORDERED MERGE MANIFEST
+============================================
+
+EXECUTION DATE: 2026-03-09
+BASELINE COMMIT: fc17597
+BRANCHES TO MERGE: 6, 7, 8, 9, 10, 11, 12
+ALL BRANCHES SYNCHRONIZED AT: fc17597
+
+DEPENDENCY ANALYSIS FROM PLAN
+==============================
+(Reference: .sisyphus/plans/branch-expansion-execution.md lines 120-133)
+
+Extracted Dependency Matrix:
+- 6 (pipeline-stability)  -> blocks: 9, 12, 13
+- 7 (material-matching)   -> blocks: 9, 12, 13
+- 8 (subtitle-effects)    -> blocks: 9, 12, 13
+- 9 (visual-effects)      -> blocks: 12, 13
+- 10 (testing-toolkit)    -> blocks: 13, F2, F3
+- 11 (rebase/sync)        -> blocks: 13
+- 12 (gui-app)            -> blocks: 13, F3
+
+MERGE ORDER CALCULATION
+=======================
+Wave 1 (Foundation - no dependencies on other features):
+  - Task 6: feat/pipeline-stability
+  - Task 7: feat/material-matching
+  - Task 8: feat/subtitle-effects
+  - Task 10: feat/testing-toolkit
+  - Task 11: [sync operation, no merge needed]
+
+Wave 2 (Dependent on Wave 1):
+  - Task 9: feat/visual-effects (requires 6, 7, 8)
+
+Wave 3 (Dependent on Wave 1 + Wave 2):
+  - Task 12: feat/gui-app (requires 6, 7, 8, 9, 5)
+
+DETERMINISTIC MERGE ORDER
+==========================
+
+STEP 1: Merge feat/pipeline-stability
+  Branch: feat/pipeline-stability
+  Rationale: Foundation layer (stability/retry/logs/guardrails)
+  Prerequisite Check:
+    git log --oneline fc17597..feat/pipeline-stability
+    git diff --stat fc17597..feat/pipeline-stability
+  Merge Command:
+    git checkout master
+    git merge --no-ff feat/pipeline-stability -m "Merge feat/pipeline-stability into master"
+  Post-Merge Gate:
+    bash .sisyphus/evidence/branch-expansion/task-5-qa-commands.sh
+    Verify: stability checks green (reference task-6-stability-pass.txt)
+  Rollback Trigger:
+    IF gate fails: git reset --hard fc17597
+
+STEP 2: Merge feat/material-matching
+  Branch: feat/material-matching
+  Rationale: Foundation layer (semantic keyword/prompt-to-asset mapping)
+  Prerequisite Check:
+    git log --oneline fc17597..feat/material-matching
+    git diff --stat fc17597..feat/material-matching
+  Merge Command:
+    git checkout master
+    git merge --no-ff feat/material-matching -m "Merge feat/material-matching into master"
+  Post-Merge Gate:
+    bash .sisyphus/evidence/branch-expansion/task-5-qa-commands.sh
+    Verify: material relevance metrics improve (reference task-7-matching-pass.txt)
+  Rollback Trigger:
+    IF gate fails: git reset --hard STEP_1_SHA
+
+STEP 3: Merge feat/subtitle-effects
+  Branch: feat/subtitle-effects
+  Rationale: Foundation layer (subtitle animation presets)
+  Prerequisite Check:
+    git log --online fc17597..feat/subtitle-effects
+    git diff --stat fc17597..feat/subtitle-effects
+  Merge Command:
+    git checkout master
+    git merge --no-ff feat/subtitle-effects -m "Merge feat/subtitle-effects into master"
+  Post-Merge Gate:
+    bash .sisyphus/evidence/branch-expansion/task-5-qa-commands.sh
+    Verify: subtitle effects render correctly (reference task-8-subtitle-pass.txt)
+  Rollback Trigger:
+    IF gate fails: git reset --hard STEP_2_SHA
+
+STEP 4: Merge feat/testing-toolkit
+  Branch: feat/testing-toolkit
+  Rationale: Foundation layer (reusable test helpers, independent of features)
+  Prerequisite Check:
+    git log --oneline fc17597..feat/testing-toolkit
+    git diff --stat fc17597..feat/testing-toolkit
+  Merge Command:
+    git checkout master
+    git merge --no-ff feat/testing-toolkit -m "Merge feat/testing-toolkit into master"
+  Post-Merge Gate:
+    bash .sisyphus/evidence/branch-expansion/task-5-qa-commands.sh
+    Verify: toolkit commands documented and runnable (reference task-10-toolkit-pass.txt)
+  Rollback Trigger:
+    IF gate fails: git reset --hard STEP_3_SHA
+
+STEP 5: Merge feat/visual-effects
+  Branch: feat/visual-effects
+  Rationale: Integration layer (depends on 6, 7, 8 = steps 1, 2, 3)
+  Prerequisite Check:
+    git log --oneline fc17597..feat/visual-effects
+    git diff --stat fc17597..feat/visual-effects
+    Verify: Steps 1-3 merged successfully (stability, matching, subtitle-effects present)
+  Merge Command:
+    git checkout master
+    git merge --no-ff feat/visual-effects -m "Merge feat/visual-effects into master"
+  Post-Merge Gate:
+    bash .sisyphus/evidence/branch-expansion/task-5-qa-commands.sh
+    Verify: combined effect pipeline works (reference task-9-effects-pass evidence expectation)
+  Rollback Trigger:
+    IF gate fails: git reset --hard STEP_4_SHA
+
+STEP 6: Merge feat/gui-app
+  Branch: feat/gui-app
+  Rationale: Product layer (depends on 6, 7, 8, 9 = steps 1, 2, 3, 5)
+  Prerequisite Check:
+    git log --oneline fc17597..feat/gui-app
+    git diff --stat fc17597..feat/gui-app
+    Verify: Steps 1-5 merged successfully (all foundation + visual-effects present)
+  Merge Command:
+    git checkout master
+    git merge --no-ff feat/gui-app -m "Merge feat/gui-app into master"
+  Post-Merge Gate:
+    bash .sisyphus/evidence/branch-expansion/task-5-qa-commands.sh
+    Verify: GUI triggers planned pipeline flow end-to-end (reference task-12-gui-pass.png)
+  Rollback Trigger:
+    IF gate fails: git reset --hard STEP_5_SHA
+
+ROLLBACK PROTOCOL REFERENCE
+============================
+(To be executed in Task 13B - rollback drill)
+
+Simulated Breaking Merge Scenario:
+  1. Create temporary branch from master: git checkout -b temp-bad-merge
+  2. Introduce breaking change (e.g., syntax error in core file)
+  3. Merge into master
+  4. Run QA gate -> FAIL
+  5. Execute rollback: git reset --hard <LAST_GREEN_SHA>
+  6. Verify master restored to green state
+  7. Document rollback time and steps in task-13-rollback.txt
+
+BLOCKERS/RISKS
+==============
+Current State Check:
+  - All branches at fc17597: CONFIRMED ✓
+  - Task 10 evidence exists: CONFIRMED ✓ (task-10-toolkit-pass.txt)
+  - Task 11 sync evidence exists: CONFIRMED ✓ (task-11-sync-pass.txt)
+  - No dirty working directory: REQUIRES VERIFICATION BEFORE EXECUTION
+  - No upstream divergence: REQUIRES VERIFICATION BEFORE EXECUTION
+
+Known Conflict Zones (from task-4-ownership.md):
+  - src/steps/step5_render.py (subtitle/effects shared zone)
+  - src/effects/ (owned primarily by effects branches)
+  - Will be checked during prerequisite verification for each step
+
+FINAL VALIDATION
+================
+Before executing merges:
+  - [ ] Verify all prerequisite checks pass for each step
+  - [ ] Ensure QA gate commands (.sisyphus/evidence/branch-expansion/task-5-qa-commands.sh) exist and executable
+  - [ ] Confirm no uncommitted changes in working directory
+  - [ ] Tag merge base commit fc17597 for rollback reference
+  - [ ] Review ownership matrix to anticipate conflict zones
+
+Post-execution evidence target: .sisyphus/evidence/branch-expansion/task-13-merge-pass.txt
+
+RATIONALE MAPPING
+=================
+This order follows dependency level strategy (plan line 135-137):
+  Level 0-1: Foundation utilities/models (not applicable here - base already merged)
+  Level 2: Services/business logic (stability, matching, subtitle-effects, testing-toolkit)
+  Level 3: Integration layer (visual-effects)
+  Level 4: Product/UI layer (gui-app)
+
+Dependencies respected:
+  - 6, 7, 8, 10 have no inter-dependencies -> Wave 1 (parallel candidates, sequential for safety)
+  - 9 requires 6, 7, 8 -> Wave 2
+  - 12 requires 6, 7, 8, 9 -> Wave 3
+
+This manifest is READ-ONLY for Task 13B (actual merge execution).

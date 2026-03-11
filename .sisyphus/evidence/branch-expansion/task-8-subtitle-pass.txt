@@ -1,0 +1,4 @@
+Subtitle animation presets (including flashing) implemented and tested successfully.
+- Added `generate_flashing` to `src/effects/text_animations.py` with bounded config (flash_speed 0-10.0).
+- Updated `src/steps/step5_render.py` to apply subtitle animation presets (fade, slide, scale, flashing) when specified in `style.subtitle_style`.
+- All tests passed, including new tests for `generate_flashing` in `tests/test_effects/test_text_animations.py`.

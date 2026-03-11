@@ -1,0 +1,38 @@
+TASK 2 MERGE EVIDENCE
+=====================
+Date: 2026-03-06
+Executor: Sisyphus-Junior
+
+MERGE DETAILS
+-------------
+Source Branch: fix/core-pipeline
+Target Branch: master
+Merge Method: fast-forward (--ff-only)
+
+PRE-MERGE STATE
+---------------
+master SHA: ecae093ad60e9d7604f9ee8ac654e89ab3700141
+fix/core-pipeline SHA: fc17597fddead228dbb0e7185bbbd1900d4201de
+Merge-base: ecae093ad60e9d7604f9ee8ac654e89ab3700141
+
+POST-MERGE STATE
+----------------
+master SHA: fc17597fddead228dbb0e7185bbbd1900d4201de
+
+COMMITS MERGED
+--------------
+bed18bb feat: 新增特效引擎与素材匹配能力，完善GUI构建链路
+fc17597 fix: 补齐特效推荐缺失的prompt与测试夹具
+
+VERIFICATION
+------------
+Target commits bed18bb and fc17597 confirmed in master history: YES
+
+WORKFLOW
+--------
+Used git worktree at /tmp/videoauto-master-merge to perform merge cleanly
+without disturbing dirty workspace artifacts in main repo.
+
+PUSH STATUS
+-----------
+Local only - NO PUSH performed (as required)

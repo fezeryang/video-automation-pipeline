@@ -1,0 +1,151 @@
+## Branch Toolkit Check Wrapper - FAIL Scenario Evidence
+## Generated: 2026-03-09
+## Task: 10D2 - Toolkit verification (FAIL paths)
+
+### Test Environment
+- Repository: /home/fezer/intern/videoauto
+- Branch: feat/testing-toolkit
+- Wrapper: scripts/branch_toolkit_check.sh v1.0.0
+
+---
+
+### FAIL SCENARIO 1: Invalid SHA Characters (Exit Code 1)
+
+**Command:**
+```bash
+scripts/branch_toolkit_check.sh --sha-validate "not-a-valid-sha-XYZ"
+```
+
+**Expected Outcome:** Exit 1 (check failed - invalid format)
+
+**Actual Output:**
+```
+STATUS: INVALID - SHA must be 7-40 hex characters
+```
+
+**Exit Code:** 1 ✓
+
+**Verification:** Non-hex characters (XYZ) correctly rejected with exit 1.
+
+---
+
+### FAIL SCENARIO 2: SHA Too Short (Exit Code 1)
+
+**Command:**
+```bash
+scripts/branch_toolkit_check.sh --sha-validate "abc"
+```
+
+**Expected Outcome:** Exit 1 (check failed - length < 7)
+
+**Actual Output:**
+```
+STATUS: INVALID - SHA must be 7-40 hex characters
+```
+
+**Exit Code:** 1 ✓
+
+**Verification:** 3-character SHA correctly rejected (minimum 7 hex digits required).
+
+---
+
+### FAIL SCENARIO 3: Unknown Mode (Exit Code 2)
+
+**Command:**
+```bash
+scripts/branch_toolkit_check.sh --unknown-mode-xyz
+```
+
+**Expected Outcome:** Exit 2 (usage error - invalid mode)
+
+**Actual Output:**
+```
+ERROR: Unknown mode '--unknown-mode-xyz'
+branch_toolkit_check.sh - Git Branch Workflow Validation
+
+USAGE:
+    bash scripts/branch_toolkit_check.sh [OPTIONS] <MODE>
+[... full help text displayed ...]
+```
+
+**Exit Code:** 2 ✓
+
+**Verification:** Unrecognized mode triggers usage error with help text.
+
+---
+
+### FAIL SCENARIO 4: Missing Required Argument (Exit Code 2)
+
+**Command:**
+```bash
+scripts/branch_toolkit_check.sh --sha-validate
+```
+
+**Expected Outcome:** Exit 2 (usage error - missing SHA arg)
+
+**Actual Output:**
+```
+ERROR: --sha-validate requires SHA argument
+```
+
+**Exit Code:** 2 ✓
+
+**Verification:** Missing required SHA parameter correctly caught with exit 2.
+
+---
+
+### FAIL SCENARIO 5: No Mode Specified (Exit Code 2)
+
+**Command:**
+```bash
+scripts/branch_toolkit_check.sh
+```
+
+**Expected Outcome:** Exit 2 (usage error - no mode)
+
+**Actual Output:**
+```
+ERROR: No mode specified
+branch_toolkit_check.sh - Git Branch Workflow Validation
+
+USAGE:
+    bash scripts/branch_toolkit_check.sh [OPTIONS] <MODE>
+[... full help text displayed ...]
+```
+
+**Exit Code:** 2 ✓
+
+**Verification:** Invoking wrapper without arguments triggers usage error.
+
+---
+
+## Exit Code Contract Verification
+
+| Exit Code | Semantic Meaning | Scenarios Covered |
+|-----------|------------------|-------------------|
+| **0** | Check passed / validation success | (See task-10-toolkit-pass.txt) |
+| **1** | Check failed / validation failed | Invalid SHA chars, SHA too short |
+| **2** | Usage error / invalid arguments | Unknown mode, missing arg, no mode |
+
+✓ All three exit codes (0, 1, 2) verified across PASS + FAIL scenarios.
+
+---
+
+## Reproducibility Notes
+
+- All FAIL scenarios are deterministic and git-independent
+- Invalid SHA tests work on any commit hash database
+- Usage errors are static (no git state dependency)
+- Exit codes align with documented contract in wrapper and docs/branch-toolkit.md
+
+---
+
+## Acceptance Criteria (Task 10D2)
+
+- [x] At least one exit 1 scenario documented (2 covered: invalid chars, short SHA)
+- [x] At least one exit 2 scenario documented (3 covered: unknown mode, missing arg, no mode)
+- [x] Evidence includes exact command, output, and exit code
+- [x] All scenarios reproducible in CI/CD environment
+- [x] FAIL evidence complements PASS evidence from 10D1
+
+**Status:** Task 10D2 complete. FAIL-path acceptance criteria met.

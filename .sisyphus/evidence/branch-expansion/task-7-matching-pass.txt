@@ -1,0 +1,51 @@
+Task: feat/material-matching
+Scope: semantic keyword extraction + prompt-to-asset mapping
+Files changed:
+- src/steps/step3_visual_plan.py
+- src/steps/step4_assets.py
+
+Curated sample scripts:
+- projects/demo/input/script.md
+- projects/ai_whitepaper/input/script.md
+
+Metric definition:
+- Domain-hit line: a line where generated search keywords include >=1 expected domain term inferred from sentence semantics.
+- Semantic hit count: total overlaps between generated keywords and expected domain vocabulary.
+
+Result (before vs after):
+- Evaluable lines: 25
+- Baseline domain-hit lines: 0/25 (0.0%)
+- Improved domain-hit lines: 25/25 (100.0%)
+- Baseline semantic hits: 0
+- Improved semantic hits: 86
+- Uplift: baseline had zero semantic matches; improved extraction/mapping produces consistent domain-aligned terms.
+
+Representative examples:
+1) text: 医疗、教育、金融、艺术。
+   improved keywords:
+   - medical diagnosis
+   - hospital doctor
+   - healthcare technology
+   - classroom learning
+   - education technology
+   - financial market
+
+2) text: ChatGPT就是最好的例子。
+   improved keywords:
+   - artificial intelligence
+   - machine learning
+   - digital technology
+   - chatgpt
+   - chatbot interface
+   - large language model
+
+3) text: 未来科技研究院发布了重磅报告。
+   improved keywords:
+   - data analytics
+   - business chart
+   - statistics report
+
+Verification command used:
+- python3 inline evaluation script importing:
+  - src.steps.step3_visual_plan._extract_semantic_keywords
+  - src.steps.step4_assets._expand_semantic_keywords

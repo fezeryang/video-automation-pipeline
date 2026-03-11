@@ -1,0 +1,64 @@
+================================================================================
+TASK 11A: BRANCH DIVERGENCE ANALYSIS (BEFORE-STATE)
+Generated: Mon Mar 09 2026
+================================================================================
+
+## BASELINE
+Master SHA: fc17597fddead228dbb0e7185bbbd1900d4201de
+Master Commit: fix: 补齐特效推荐缺失的prompt与测试夹具
+
+## FEATURE BRANCHES DIVERGENCE STATUS
+
+### Analysis Threshold
+- DIVERGED: behind > 0 (needs rebase)
+- SYNCED: behind = 0 (up-to-date with master)
+
+### Branch Details
+
+┌────────────────────────────┬──────────┬───────┬────────┬──────────┐
+│ Branch                     │ SHA      │ Ahead │ Behind │ Status   │
+├────────────────────────────┼──────────┼───────┼────────┼──────────┤
+│ feat/pipeline-stability    │ fc17597  │   0   │   0    │ SYNCED   │
+│ feat/material-matching     │ fc17597  │   0   │   0    │ SYNCED   │
+│ feat/subtitle-effects      │ fc17597  │   0   │   0    │ SYNCED   │
+│ feat/visual-effects        │ fc17597  │   0   │   0    │ SYNCED   │
+│ feat/testing-toolkit       │ fc17597  │   0   │   0    │ SYNCED   │
+│ feat/gui-app               │ fc17597  │   0   │   0    │ SYNCED   │
+└────────────────────────────┴──────────┴───────┴────────┴──────────┘
+
+## SUMMARY
+- Total branches analyzed: 6
+- Synced with master: 6
+- Diverged (needs rebase): 0
+- All branches currently at same baseline: fc17597
+
+## CONCLUSION
+✓ ALL FEATURE BRANCHES ARE SYNCHRONIZED WITH MASTER
+✓ All branches share identical SHA (fc17597)
+✓ No divergence detected - zero behind count for all branches
+✓ This confirms successful normalization in earlier subtasks
+
+## VERIFICATION COMMAND OUTPUT
+$ git branch -vv
+
+  feat/gui-app                  fc17597 fix: 补齐特效推荐缺失的prompt与测试夹具
+  feat/material-matching        fc17597 fix: 补齐特效推荐缺失的prompt与测试夹具
+  feat/pipeline-stability       fc17597 fix: 补齐特效推荐缺失的prompt与测试夹具
+  feat/subtitle-effects         fc17597 fix: 补齐特效推荐缺失的prompt与测试夹具
+  feat/testing-toolkit          fc17597 fix: 补齐特效推荐缺失的prompt与测试夹具
+  feat/visual-effects           fc17597 fix: 补齐特效推荐缺失的prompt与测试夹具
++ feature/visual-effects-system ecae093 (/home/fezer/intern/videoauto-visual-effects) feat: 接入 Pexels API 作为视频素材选项（v3）
+* fix/core-pipeline             fc17597 fix: 补齐特效推荐缺失的prompt与测试夹具
+  master                        fc17597 [origin/master: ahead 2] fix: 补齐特效推荐缺失的prompt与测试夹具
+
+## RAW DIVERGENCE DATA
+feat/pipeline-stability|fc17597fddead228dbb0e7185bbbd1900d4201de|0|0
+feat/material-matching|fc17597fddead228dbb0e7185bbbd1900d4201de|0|0
+feat/subtitle-effects|fc17597fddead228dbb0e7185bbbd1900d4201de|0|0
+feat/visual-effects|fc17597fddead228dbb0e7185bbbd1900d4201de|0|0
+feat/testing-toolkit|fc17597fddead228dbb0e7185bbbd1900d4201de|0|0
+feat/gui-app|fc17597fddead228dbb0e7185bbbd1900d4201de|0|0
+
+================================================================================
+END OF REPORT
+================================================================================

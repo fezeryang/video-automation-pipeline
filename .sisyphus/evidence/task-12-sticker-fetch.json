@@ -1,0 +1,58 @@
+{
+  "task_id": "task-12",
+  "task_name": "Tenor Integration - Sticker Fetch Flow",
+  "timestamp": "2026-03-05T17:55:00Z",
+  "test_results": {
+    "total_tests": 23,
+    "passed": 23,
+    "failed": 0,
+    "test_file": "tests/test_effects/test_tenor_integration.py"
+  },
+  "implementation": {
+    "module": "src/effects/tenor_integration.py",
+    "functions": [
+      "get_sticker_for_sentiment(sentiment, keywords, api_key, cache_dir, builtin_library_dir)",
+      "download_and_cache(url, tenor_id, cache_dir)",
+      "fallback_to_builtin(sentiment, keywords, builtin_library_dir)",
+      "load_builtin_library(builtin_library_dir)"
+    ],
+    "classes": [
+      "AssetResult(path, source, metadata)",
+      "TenorSearchResult(id, title, gif_url, size_bytes, description, sentiment)",
+      "TenorIntegration(api_key, cache_dir, builtin_library_dir, max_retries)"
+    ]
+  },
+  "flow_verified": {
+    "tenor_search_to_download_to_cache": true,
+    "fallback_on_api_failure": true,
+    "fallback_on_empty_results": true,
+    "fallback_on_download_failure": true,
+    "cache_hit_skips_download": true,
+    "rejects_large_files_10mb": true,
+    "retry_on_rate_limit": true
+  },
+  "asset_selection_ui_data": {
+    "structure": "AssetResult",
+    "fields": {
+      "path": "Local path to GIF file",
+      "source": "tenor or builtin - identifies asset origin",
+      "metadata": "Dict with id, title, sentiment, keywords"
+    }
+  },
+  "preloading_optimization": {
+    "method": "TenorIntegration.preload_sentiments(sentiments)",
+    "description": "Batch preload search results for multiple sentiments",
+    "returns": "Dict mapping sentiment -> List[search_results]"
+  },
+  "cache_locations": {
+    "tenor_cache": "assets/tenor_cache/tenor_{id}.gif",
+    "search_cache": "assets/tenor_cache/search_cache.json",
+    "builtin_library": "assets/builtin_library/"
+  },
+  "api_constraints": {
+    "max_retries": 3,
+    "max_gif_bytes": 10485760,
+    "cache_ttl_hours": 24,
+    "rate_limit_backoff_seconds": 2
+  }
+}

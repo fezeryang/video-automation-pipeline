@@ -1,0 +1,28 @@
+TASK 10A: Branch Workflow Helper Module Creation
+================================================
+
+FILE CREATED:
+  tests/helpers/branch_toolkit.py
+
+VERIFICATION COMMAND:
+  python3 -m py_compile tests/helpers/branch_toolkit.py
+
+RESULT:
+  SUCCESS - File compiles without errors
+
+MODULE FUNCTIONS:
+  - parse_ahead_behind(status_line: str) -> tuple[int, int]
+  - is_on_protected_branch(branch_name: str) -> bool
+  - is_clean_working_tree(status_output: str) -> bool
+  - extract_branch_name(branch_line: str) -> str
+  - can_force_push_safely(ahead, behind, on_protected) -> bool
+  - requires_rebase(behind: int) -> bool
+  - parse_commit_count_from_log(log_output: str) -> int
+  - is_valid_sha(sha_candidate: str) -> bool
+
+SCOPE:
+  Atomic subtask 10A - helper module only
+  No command wrappers, docs, or verification bundle
+
+TIMESTAMP:
+  2026-03-09

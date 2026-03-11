@@ -1,0 +1,6 @@
+T1_first_conversion_seconds=0.442506
+T2_cached_conversion_seconds=0.000400
+ratio_T2_over_T1=0.000904
+cache_hit_second_run=True
+ffmpeg_image2_input=-framerate 30 -i assets/lottie_cache/39ffd11b4e7c2424/frame_%04d.png
+ffmpeg_overlay_filter=[1:v]format=rgba,fps=30,scale=iw*0.6:ih*0.6,colorchannelmixer=aa=0.9[lottie_fx];[0:v][lottie_fx]overlay=567:0:enable='between(t,0.0,3.0)'[vout]

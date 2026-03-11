@@ -1,0 +1,75 @@
+# Task 6: Stability Improvements - Evidence
+
+## Date: 2026-03-09
+
+## Test Results
+```
+107 passed, 65 warnings in 35.75s
+```
+
+## New Files Created
+
+### 1. src/utils/retry.py
+- **RetryConfig**: Configurable retry parameters (max_retries, delays, exponential backoff)
+- **calculate_backoff()**: Exponential backoff with jitter to prevent thundering herd
+- **@with_retry**: Decorator for automatic retry with exponential backoff
+- **CircuitBreaker**: Pattern to prevent repeated calls to failing services
+  - States: CLOSED -> OPEN -> HALF-OPEN -> CLOSED
+  - Configurable failure threshold and recovery timeout
+- **@with_timeout**: Decorator for adding timeout to operations
+- **resilient_call()**: Combined retry + circuit breaker + timeout utility
+
+### 2. src/utils/guardrails.py
+- **ValidationResult**: Standardized validation response with errors/warnings
+- **validate_file_path()**: Path validation with extension and size checks
+- **validate_url()**: URL format validation
+- **validate_time_range()**: Time range validation for segments
+- **sanitize_filename()**: Safe filename generation
+- **sanitize_text_for_subtitle()**: Text cleanup for subtitles
+- **ensure_positive_number()**: Safe numeric coercion
+- **ensure_in_range()**: Range-bounded numeric values
+- **safe_get()**: Safe dictionary access with type checking
+- **clamp()**: Value clamping utility
+- **GuardedOperation**: Context manager for graceful error handling
+
+## Modified Files
+
+### 1. src/utils/logger.py (Enhanced)
+- Added **correlation ID support** via contextvars for request tracing
+- **CorrelationIdFilter**: Adds correlation_id to all log records
+- **set_correlation_id()** / **get_correlation_id()**: Context management
+- **@log_performance**: Decorator for timing function execution
+- **LogContext**: Context manager for scoped logging with timing
+- **create_debug_logger()**: Convenience function for debug logging
+
+### 2. src/core/api_config.py (Enhanced)
+- Added **StabilityConfig** dataclass with:
+  - api_timeout: 30.0s (default)
+  - api_connect_timeout: 10.0s
+  - max_retries: 3
+  - retry_base_delay: 1.0s
+  - retry_max_delay: 60.0s
+  - retry_exponential_base: 2.0
+  - circuit_breaker_threshold: 5
+  - circuit_breaker_recovery_timeout: 60.0s
+  - download_timeout: 120.0s
+  - download_chunk_size: 65536
+- Integrated timeout into LLM client creation
+
+## Existing Stability (Already Present)
+
+### src/utils/pexels_client.py
+- Already had basic retry logic in _get() method
+- Rate limit awareness with backoff
+- Disk caching for search results
+- Download timeout (60s)
+
+### src/core/config.py
+- Already had max_retries parameter (3)
+- Parallel segment rendering (4)
+
+## Bug Fix (Outside Scope)
+- Fixed duplicate code in src/effects/text_animations.py that was causing IndentationError
+
+## Verification
+All 107 tests pass with the new stability utilities in place.

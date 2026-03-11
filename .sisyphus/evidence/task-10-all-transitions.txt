@@ -1,0 +1,8 @@
+circleclose: xfade=transition=circleclose:duration=0.5:offset=4.5
+circleopen: xfade=transition=circleopen:duration=0.5:offset=4.5
+dissolve: xfade=transition=dissolve:duration=0.5:offset=4.5
+fade: xfade=transition=fade:duration=0.5:offset=4.5
+slidedown: xfade=transition=slidedown:duration=0.5:offset=4.5
+slideup: xfade=transition=slideup:duration=0.5:offset=4.5
+wipeleft: xfade=transition=wipeleft:duration=0.5:offset=4.5
+wiperight: xfade=transition=wiperight:duration=0.5:offset=4.5

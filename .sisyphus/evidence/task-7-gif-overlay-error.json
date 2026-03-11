@@ -1,0 +1,6 @@
+{
+  "command": "ffmpeg overlay test",
+  "ffmpeg_path": null,
+  "status": "blocked",
+  "reason": "ffmpeg binary not found in environment"
+}

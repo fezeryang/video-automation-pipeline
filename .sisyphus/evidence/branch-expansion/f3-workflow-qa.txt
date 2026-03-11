@@ -1,0 +1,235 @@
+TASK F3: END-TO-END BRANCH WORKFLOW QA
+=======================================
+Execution Date: 2026-03-09
+Baseline SHA: fc17597fddead228dbb0e7185bbbd1900d4201de
+Execution Environment: Isolated git worktree (/tmp/f3-workflow-qa)
+
+OBJECTIVE
+=========
+Execute one complete branch lifecycle drill: create branch -> sync/rebase check 
+-> merge simulation -> rollback validation. Demonstrate workflow works end-to-end
+in safe isolated environment.
+
+SAFETY GUARDRAILS
+=================
+✓ Isolated execution environment (worktree)
+✓ All destructive operations on drill/* branches only
+✓ Master branch NEVER modified
+✓ LAST_KNOWN_GREEN recorded before operations
+
+LIFECYCLE PHASES EXECUTED
+=========================
+
+PHASE 1: WORKTREE CREATION & BASELINE
+--------------------------------------
+Command: git worktree add /tmp/f3-workflow-qa master
+Result: Worktree created successfully
+Initial SHA: fc17597fddead228dbb0e7185bbbd1900d4201de
+LAST_KNOWN_GREEN: fc17597fddead228dbb0e7185bbbd1900d4201de
+Exit Code: 0
+
+PHASE 2: BRANCH CREATION
+------------------------
+Command: git checkout -b drill/f3-workflow-qa
+Result: Switched to new branch drill/f3-workflow-qa
+SHA: fc17597fddead228dbb0e7185bbbd1900d4201de
+Exit Code: 0
+
+PHASE 3: SYNC/REBASE CHECK
+--------------------------
+Commands:
+  git rev-list --count master..drill/f3-workflow-qa  # Ahead count
+  git rev-list --count drill/f3-workflow-qa..master  # Behind count
+Results:
+  Ahead of master: 0 commits
+  Behind master: 0 commits
+  Rebase required: NO
+Status: PASS - Branch synchronized with master
+
+PHASE 4: FEATURE WORK SIMULATION
+---------------------------------
+Command: git checkout -b drill/f3-feature
+File Created: F3_TEST.md (2 lines)
+Commit: git commit -m "feat: add F3 test feature file"
+SHA: 6b4a68a14b088e8f527b9b880c6cf53592057d81
+Exit Code: 0
+
+PHASE 5: MERGE SIMULATION
+-------------------------
+Commands:
+  git checkout drill/f3-workflow-qa
+  git merge --no-ff drill/f3-feature -m "Merge drill/f3-feature into drill/f3-workflow-qa"
+Result: Merge made by 'ort' strategy
+  F3_TEST.md | 2 ++
+  1 file changed, 2 insertions(+)
+Merge SHA: 9e16bcd66319bdbcd3154085bff0071c04d560e4
+Exit Code: 0
+
+QA GATE CHECK (POST-MERGE)
+--------------------------
+Check 1: Working tree clean
+  Command: git diff-index --quiet HEAD --
+  Result: PASS - Working tree clean
+  Exit Code: 0
+
+Check 2: Python module import (APIConfig)
+  Command: python3 -c "from core.api_config import APIConfig"
+  Result: PASS - Module imports correctly
+  Exit Code: 0
+
+Check 3: Feature file exists
+  Command: test -f F3_TEST.md
+  Result: PASS - F3_TEST.md present
+  Exit Code: 0
+
+QA GATE RESULT: ALL PASS ✓
+
+PHASE 6: BREAKING CHANGE SIMULATION
+------------------------------------
+Commands:
+  git checkout -b drill/f3-breaking
+  echo "SYNTAX_ERROR_BREAK !!!" >> src/core/api_config.py
+  git commit -m "feat: introduce breaking change for rollback test"
+Breaking Commit SHA: 1aef07641afa883bd5df8ff761dfdccde607fefd
+Exit Code: 0
+
+Merge Bad Commit:
+  git checkout drill/f3-workflow-qa
+  git merge --no-ff drill/f3-breaking -m "Merge breaking change for rollback test"
+Bad Merge SHA: eb49fff6742f828ef4ef02ceb674f95c2f22d70b
+Exit Code: 0
+
+QA GATE CHECK (DETECT BREAK)
+----------------------------
+Check: Python module import
+  Command: python3 -c "from core.api_config import APIConfig"
+  Error:
+    File "/tmp/f3-workflow-qa/src/core/api_config.py", line 71
+      SYNTAX_ERROR_BREAK !!!
+                         ^
+    SyntaxError: invalid syntax
+  Exit Code: 1
+  Result: EXPECTED FAIL - Breaking change detected
+
+Breaking Change Verification:
+  Command: grep -n "SYNTAX_ERROR_BREAK" src/core/api_config.py
+  Output: 71:SYNTAX_ERROR_BREAK !!!
+  Status: CONFIRMED PRESENT
+
+QA GATE RESULT: FAILURE DETECTED (as expected) ✓
+
+PHASE 7: ROLLBACK EXECUTION
+---------------------------
+Pre-Rollback State:
+  Branch: drill/f3-workflow-qa
+  SHA: eb49fff6742f828ef4ef02ceb674f95c2f22d70b
+
+Rollback Command:
+  git reset --hard fc17597fddead228dbb0e7185bbbd1900d4201de
+Result: HEAD is now at fc17597 fix: 补齐特效推荐缺失的prompt与测试夹具
+Post-Rollback SHA: fc17597fddead228dbb0e7185bbbd1900d4201de
+Exit Code: 0
+
+ROLLBACK VERIFICATION: SHA matches LAST_KNOWN_GREEN ✓
+
+QA GATE CHECK (POST-ROLLBACK)
+-----------------------------
+Check 1: Working tree clean
+  Command: git diff-index --quiet HEAD --
+  Result: PASS - Working tree clean
+  Exit Code: 0
+
+Check 2: Python module import (recovery)
+  Command: python3 -c "from core.api_config import APIConfig"
+  Output: Module import: SUCCESS
+  Result: PASS - Module imports correctly
+  Exit Code: 0
+
+Check 3: Breaking change removed
+  Command: grep "SYNTAX_ERROR_BREAK" src/core/api_config.py
+  Result: PASS - Breaking change removed (pattern not found)
+  Exit Code: 1 (grep found nothing - expected)
+
+QA GATE RESULT: ALL PASS - RECOVERY VERIFIED ✓
+
+PHASE 8: MASTER INTEGRITY VERIFICATION
+--------------------------------------
+Command: git checkout master && git rev-parse HEAD
+Master SHA: fc17597fddead228dbb0e7185bbbd1900d4201de
+Expected: fc17597fddead228dbb0e7185bbbd1900d4201de
+
+MASTER INTEGRITY: UNCHANGED THROUGHOUT DRILL ✓
+
+PHASE 9: CLEANUP
+----------------
+Drill Branch Deletion:
+  Command: git branch -D drill/f3-workflow-qa drill/f3-feature drill/f3-breaking
+  Results:
+    Deleted branch drill/f3-workflow-qa (was fc17597).
+    Deleted branch drill/f3-feature (was 6b4a68a).
+    Deleted branch drill/f3-breaking (was 1aef076).
+  Exit Code: 0
+
+Worktree Removal:
+  Command: git worktree remove /tmp/f3-workflow-qa
+  Result: Worktree removed successfully
+  Exit Code: 0
+
+Main Repo Final State:
+  Branch: fix/core-pipeline (unchanged)
+  SHA: fc17597fddead228dbb0e7185bbbd1900d4201de (unchanged)
+  Working Tree: dirty (preserved - not affected by drill)
+
+CLEANUP CONFIRMATION: COMPLETE ✓
+
+EXECUTION SUMMARY
+=================
+Total Phases: 9
+All Phases Successful: YES
+
+Lifecycle Phases Verified:
+  ✓ CREATE: Branch created from master baseline
+  ✓ SYNC/REBASE CHECK: Divergence analysis performed
+  ✓ MERGE: Feature branch merged successfully
+  ✓ QA GATE (post-merge): All checks passed
+  ✓ BREAK DETECTION: QA gate correctly identified syntax error
+  ✓ ROLLBACK: Reset to LAST_KNOWN_GREEN successful
+  ✓ VERIFY: Post-rollback QA gate passed
+  ✓ CLEANUP: All drill branches and worktree removed
+
+Safety Compliance:
+  ✓ Master branch never modified
+  ✓ All destructive operations on drill/* branches only
+  ✓ Isolated worktree prevented main workspace contamination
+  ✓ LAST_KNOWN_GREEN pattern used for deterministic rollback
+
+EXIT CODE SUMMARY
+=================
+Phase 1 (worktree create): 0
+Phase 2 (branch create): 0
+Phase 3 (sync check): 0
+Phase 4 (feature commit): 0
+Phase 5 (merge): 0
+Phase 6 (break commit + merge): 0
+Phase 7 (rollback): 0
+Phase 8 (master verify): 0
+Phase 9 (cleanup): 0
+
+All exit codes: 0 (SUCCESS)
+
+FINAL STATE VERIFICATION
+========================
+Main Repo Master SHA: fc17597fddead228dbb0e7185bbbd1900d4201de
+Expected Master SHA: fc17597fddead228dbb0e7185bbbd1900d4201de
+Match: YES ✓
+
+Worktrees After Cleanup:
+  /home/fezer/intern/videoauto                 fc17597 [fix/core-pipeline]
+  /home/fezer/intern/videoauto-visual-effects  ecae093 [feature/visual-effects-system]
+
+Drill Branches After Cleanup: 0 remaining
+
+TASK F3 STATUS: COMPLETE ✓
+===========================
+Generated: 2026-03-09
+Evidence File: .sisyphus/evidence/branch-expansion/f3-workflow-qa.txt

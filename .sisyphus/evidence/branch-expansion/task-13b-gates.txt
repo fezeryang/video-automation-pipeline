@@ -1,0 +1,210 @@
+TASK 13B: PRE-MERGE DRY GATE CHECKS
+===================================
+Execution Date: 2026-03-09
+Baseline Commit: fc17597
+Reference Manifest: .sisyphus/evidence/branch-expansion/task-13a-order.txt
+
+WORKSPACE ASSESSMENT
+====================
+Working Directory Status: DIRTY - BLOCKER PRESENT
+  - Modified files: 13 tracked files changed
+  - Deleted files: 20 files removed (demo assets, segments, cache)
+  - Untracked files: 9 new directories/files
+  - Current branch: fix/core-pipeline
+  
+BLOCKER: Workspace contains uncommitted changes in working directory.
+  - This blocks all merge operations.
+  - MITIGATION: Stash or commit changes before executing merge sequence.
+  - Command to resolve: git stash push -m "pre-merge-task13" OR commit changes
+
+BASELINE VALIDATION
+===================
+Baseline Commit fc17597: VALID ✓
+  - Commit exists and is reachable in repository history
+
+BRANCH READINESS EVALUATION
+============================
+Evaluated in dependency order from task-13a-order.txt
+
+WAVE 1 (FOUNDATION LAYER)
+--------------------------
+
+BRANCH 1: feat/pipeline-stability
+  Status: READY (conditional)
+  Branch Exists: YES ✓
+  Baseline Relation: AT fc17597 ✓
+  Commits Since Baseline: 0 (branch is at baseline)
+  Remote Tracking: NONE (local only)
+  Blockers:
+    - WORKSPACE DIRTY (must resolve before merge)
+  Notes:
+    - Branch has no commits beyond baseline fc17597
+    - This indicates branch may be empty or placeholder
+    - Merge will be no-op unless branch diverged in past
+
+BRANCH 2: feat/material-matching
+  Status: READY (conditional)
+  Branch Exists: YES ✓
+  Baseline Relation: AT fc17597 ✓
+  Commits Since Baseline: 0 (branch is at baseline)
+  Remote Tracking: NONE (local only)
+  Blockers:
+    - WORKSPACE DIRTY (must resolve before merge)
+  Notes:
+    - Branch has no commits beyond baseline fc17597
+    - This indicates branch may be empty or placeholder
+    - Merge will be no-op unless branch diverged in past
+
+BRANCH 3: feat/subtitle-effects
+  Status: READY (conditional)
+  Branch Exists: YES ✓
+  Baseline Relation: AT fc17597 ✓
+  Commits Since Baseline: 0 (branch is at baseline)
+  Remote Tracking: NONE (local only)
+  Blockers:
+    - WORKSPACE DIRTY (must resolve before merge)
+  Notes:
+    - Branch has no commits beyond baseline fc17597
+    - This indicates branch may be empty or placeholder
+    - Merge will be no-op unless branch diverged in past
+
+BRANCH 4: feat/testing-toolkit
+  Status: READY (conditional)
+  Branch Exists: YES ✓
+  Baseline Relation: AT fc17597 ✓
+  Commits Since Baseline: 0 (branch is at baseline)
+  Remote Tracking: NONE (local only)
+  Blockers:
+    - WORKSPACE DIRTY (must resolve before merge)
+  Notes:
+    - Branch has no commits beyond baseline fc17597
+    - This indicates branch may be empty or placeholder
+    - Merge will be no-op unless branch diverged in past
+
+WAVE 2 (INTEGRATION LAYER)
+---------------------------
+
+BRANCH 5: feat/visual-effects
+  Status: READY (conditional)
+  Branch Exists: YES ✓
+  Baseline Relation: AT fc17597 ✓
+  Commits Since Baseline: 0 (branch is at baseline)
+  Remote Tracking: NONE (local only)
+  Dependencies: feat/pipeline-stability, feat/material-matching, feat/subtitle-effects
+  Prerequisite Status: All dependencies at baseline (Wave 1 ready)
+  Blockers:
+    - WORKSPACE DIRTY (must resolve before merge)
+  Notes:
+    - Branch has no commits beyond baseline fc17597
+    - This indicates branch may be empty or placeholder
+    - Merge will be no-op unless branch diverged in past
+
+WAVE 3 (PRODUCT LAYER)
+-----------------------
+
+BRANCH 6: feat/gui-app
+  Status: READY (conditional)
+  Branch Exists: YES ✓
+  Baseline Relation: AT fc17597 ✓
+  Commits Since Baseline: 0 (branch is at baseline)
+  Remote Tracking: NONE (local only)
+  Dependencies: feat/pipeline-stability, feat/material-matching, feat/subtitle-effects, feat/visual-effects
+  Prerequisite Status: All dependencies at baseline (Waves 1-2 ready)
+  Blockers:
+    - WORKSPACE DIRTY (must resolve before merge)
+  Notes:
+    - Branch has no commits beyond baseline fc17597
+    - This indicates branch may be empty or placeholder
+    - Merge will be no-op unless branch diverged in past
+
+QA GATE TOOLING VALIDATION
+===========================
+QA Gate Script: .sisyphus/evidence/branch-expansion/task-5-qa-commands.sh
+  File Exists: YES ✓
+  Executable Permission: NO - BLOCKER ✗
+  
+BLOCKER: QA gate script exists but is not executable.
+  - This blocks post-merge validation steps.
+  - MITIGATION: chmod +x .sisyphus/evidence/branch-expansion/task-5-qa-commands.sh
+  - Command to resolve: chmod +x .sisyphus/evidence/branch-expansion/task-5-qa-commands.sh
+
+CRITICAL OBSERVATION
+====================
+ALL FEATURE BRANCHES ARE AT BASELINE fc17597 WITH ZERO COMMITS BEYOND.
+
+This indicates one of the following scenarios:
+  1. Branches were created but work not committed yet (placeholder state)
+  2. Branches were rebased/reset to baseline after creation
+  3. Plan references future work that hasn't been executed yet
+
+IMPLICATION FOR MERGE EXECUTION:
+  - All merges will be no-ops (no-ff will create merge commits but no actual code changes)
+  - Post-merge validation will test baseline state, not new features
+  - This may be intentional (infrastructure dry-run) or may indicate task sequencing issue
+
+OVERALL READINESS STATUS
+=========================
+MERGE EXECUTION: BLOCKED
+
+ACTIVE BLOCKERS (MUST RESOLVE):
+  1. Dirty working directory (33 files changed/deleted/untracked)
+  2. QA gate script not executable
+
+CONDITIONAL READINESS (AFTER BLOCKER RESOLUTION):
+  - All 6 branches exist and are at correct baseline ✓
+  - No remote tracking conflicts (all local) ✓
+  - Dependency order validated (Wave 1 -> Wave 2 -> Wave 3) ✓
+  - Baseline commit valid and reachable ✓
+
+BRANCH CONTENT RISK:
+  - All branches have 0 commits beyond baseline
+  - Merges will be structural only (no functional changes)
+  - Recommend verifying this is intentional before execution
+
+RECOMMENDED PRE-EXECUTION ACTIONS
+==================================
+IMMEDIATE (REQUIRED):
+  1. Resolve workspace state:
+     git stash push -m "pre-merge-task13-stash"
+     OR
+     git add -A && git commit -m "wip: checkpoint before merge sequence"
+  
+  2. Make QA gate executable:
+     chmod +x .sisyphus/evidence/branch-expansion/task-5-qa-commands.sh
+
+  3. Verify QA gate script content:
+     cat .sisyphus/evidence/branch-expansion/task-5-qa-commands.sh
+     (Ensure it contains valid test commands)
+
+VALIDATION (RECOMMENDED):
+  4. Confirm all branches are intentionally at baseline:
+     git log --oneline --graph --all --decorate | grep fc17597
+  
+  5. Tag baseline for rollback reference:
+     git tag merge-baseline-fc17597 fc17597
+  
+  6. Create backup branch from current state:
+     git branch backup-fix-core-pipeline-20260309
+
+POST-RESOLUTION VERIFICATION
+=============================
+After resolving blockers, re-run verification:
+  - git status (should show clean working directory)
+  - test -x .sisyphus/evidence/branch-expansion/task-5-qa-commands.sh && echo PASS
+  - git log --oneline fc17597..feat/pipeline-stability (verify still at baseline or document divergence)
+
+GATE CHECK SUMMARY
+==================
+READY:       0 branches (absolute ready)
+CONDITIONAL: 6 branches (ready after blocker resolution)
+BLOCKED:     6 branches (due to workspace state)
+INVALID:     0 branches (missing or corrupt)
+
+PROCEED TO TASK 13C (ACTUAL MERGE): NO - BLOCKERS PRESENT
+  Resolve 2 blockers listed above before execution.
+
+END OF DRY GATE CHECK REPORT
+=============================
+Generated: 2026-03-09
+Next Task: Resolve blockers, then proceed to task 13C (merge execution)
+Evidence File: .sisyphus/evidence/branch-expansion/task-13b-gates.txt

@@ -1,0 +1,159 @@
+================================================================================
+BASELINE READINESS AUDIT: fix/core-pipeline
+================================================================================
+Audit Date: 2026-03-06
+Audit Branch: fix/core-pipeline
+Target: master
+Auditor: Sisyphus Task Agent
+
+================================================================================
+1. BRANCH SNAPSHOT
+================================================================================
+Current Branch: fix/core-pipeline
+Branch HEAD: bed18bb (feat: 新增特效引擎与素材匹配能力，完善GUI构建链路)
+Master HEAD: ecae093 (feat: 接入 Pexels API 作为视频素材选项（v3）)
+Commits ahead of master: 1
+
+Commit history (most recent):
+  bed18bb feat: 新增特效引擎与素材匹配能力，完善GUI构建链路
+
+Working directory state: 
+  - Untracked files present (.sisyphus/, assets/lottie_cache/, projects/demo/extracted/, test_ai.pdf)
+  - Modified (but not staged): build artifacts in projects/demo/ (generated/cache/render)
+  - No uncommitted code changes in src/
+
+================================================================================
+2. DIFF SCOPE VS MASTER
+================================================================================
+Files changed: 22
+Lines added: ~3,775
+Lines removed: ~12
+
+Changed files:
+  .gitignore                                   (config)
+  assets/builtin_library/index.json            (asset library)
+  build.py                                     (build script)
+  src/effects/__init__.py                      (new module init)
+  src/effects/lottie_renderer.py               (new: lottie animation)
+  src/effects/preview_generator.py             (new: effect previews)
+  src/effects/recommendation.py                (new: AI effect recommendation)
+  src/effects/stickers.py                      (new: sticker support)
+  src/effects/tenor_integration.py             (new: Tenor GIF API)
+  src/effects/text_animations.py               (new: text effects)
+  src/effects/transitions.py                   (new: video transitions)
+  src/steps/step3_visual_plan.py               (modified)
+  src/steps/step4_assets.py                    (modified)
+  src/steps/step5_render.py                    (modified)
+  src/steps/step_pdf.py                        (modified)
+  tests/test_effects/test_lottie_renderer.py   (new test)
+  tests/test_effects/test_preview_generator.py (new test)
+  tests/test_effects/test_recommendation.py    (new test)
+  tests/test_effects/test_stickers.py          (new test)
+  tests/test_effects/test_tenor_integration.py (new test)
+  tests/test_effects/test_text_animations.py   (new test)
+  tests/test_effects/test_transitions.py       (new test)
+
+Summary: Large feature addition introducing complete effects engine with 7 new 
+modules (effects/) and 7 corresponding test files.
+
+================================================================================
+3. SECRET-RISK SUMMARY
+================================================================================
+Risk Level: LOW (for this branch's changes)
+
+Scan performed for patterns:
+  - API keys (api_key, secret, password, token, credential, private_key)
+  - Provider-specific keys (AWS_, OPENAI_, ELEVENLABS_, DEEPSEEK_, PEXELS_)
+  - Bearer tokens and authorization headers
+  - Specific key formats (sk-*, AKIA*, AIza*)
+
+Findings:
+  NONE of the 22 files changed by fix/core-pipeline contain hardcoded secrets.
+
+Note: Pre-existing secrets found in files NOT touched by this branch:
+  - gui_app.py (lines 19-21, 535): DEEPSEEK_API_KEY, ELEVENLABS_API_KEY, PEXELS_API_KEY
+  - run_e2e_test.py (lines 15-16): DEEPSEEK_API_KEY, ELEVENLABS_API_KEY
+  - tests/test_pexels_integration.py (line 12): PEXELS_KEY
+  - src/core/api_config.py (line 18): DEEPSEEK_API_KEY fallback
+  
+  These are PRE-EXISTING in master and NOT introduced by this branch.
+  Recommendation: Track separately for future remediation.
+
+================================================================================
+4. QA CHECKS RUN + PASS/FAIL
+================================================================================
+
+Test Suite: tests/test_effects/test_preview_generator.py
+  Result: PASS (30/30 tests)
+  Time: 5.10s
+
+Test Suite: tests/test_effects/ (full directory)
+  Result: PARTIAL FAIL
+  Passed: 95 tests
+  Failed: 2 tests
+  Warnings: 48 (deprecation in lottie_renderer.py - Pillow 'mode' parameter)
+  Time: 14.03s
+
+FAILURES DETAIL:
+  1. test_recommend_effects_uses_single_batch_api_call
+     Error: FileNotFoundError: 'src/effects/prompts/effect_recommendation.txt'
+     Cause: Missing prompt file - not tracked in repository
+
+  2. test_task6_ten_cases_sentiment_and_effect_alignment
+     Error: FileNotFoundError: 'tests/fixtures/llm_test_cases/tc001-tc010.json'
+     Cause: Missing test fixture file - not tracked in repository
+
+ANALYSIS:
+  Missing files required by tests:
+    - src/effects/prompts/effect_recommendation.txt (runtime dependency)
+    - tests/fixtures/llm_test_cases/tc001-tc010.json (test fixture)
+  
+  These files are referenced in code but NOT committed to the repository.
+
+================================================================================
+5. MERGE READINESS DECISION
+================================================================================
+
+                          ╔═════════════════════╗
+                          ║      NO-GO          ║
+                          ╚═════════════════════╝
+
+Rationale:
+  - 2 test failures due to missing committed files
+  - Code references files that don't exist in repository
+  - Would break CI/CD in any environment
+
+Confidence: HIGH - failures are reproducible and deterministic.
+
+================================================================================
+6. ACTION LIST FOR BLOCKERS
+================================================================================
+
+BLOCKER 1: Missing prompt file
+  Priority: HIGH
+  File needed: src/effects/prompts/effect_recommendation.txt
+  Referenced by: src/effects/recommendation.py (line 223)
+  Action: Create and commit the prompt file, OR skip test if external dependency
+
+BLOCKER 2: Missing test fixture
+  Priority: HIGH  
+  File needed: tests/fixtures/llm_test_cases/tc001-tc010.json
+  Referenced by: tests/test_effects/test_recommendation.py (line 130)
+  Action: Create and commit the fixture file, OR mark test as xfail with reason
+
+RECOMMENDATION for remediation:
+  1. Create src/effects/prompts/ directory
+  2. Add effect_recommendation.txt with appropriate prompt content
+  3. Create tests/fixtures/llm_test_cases/ directory
+  4. Add tc001-tc010.json test fixture with sample cases
+  5. Re-run full test suite to verify all 97 tests pass
+  6. Commit changes to fix/core-pipeline
+  7. Re-audit before merge
+
+OPTIONAL improvements (not blockers):
+  - Address 48 Pillow deprecation warnings in lottie_renderer.py
+  - Consider separate task to remediate pre-existing hardcoded secrets in master
+
+================================================================================
+END OF AUDIT REPORT
+================================================================================

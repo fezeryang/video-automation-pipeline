@@ -1,0 +1,257 @@
+TASK 13D2: BAD MERGE ROLLBACK DRILL EVIDENCE
+=============================================
+Execution Date: 2026-03-09
+Baseline SHA: fc17597fddead228dbb0e7185bbbd1900d4201de
+Reference Plan: .sisyphus/evidence/branch-expansion/task-13c-rollback-plan.txt
+Execution Environment: Isolated git worktree (/tmp/merge-rollback-13d2)
+
+OBJECTIVE
+=========
+Execute a controlled simulation of a catastrophic merge failure, detect the failure
+via QA gate check, perform rollback to last known green SHA (fc17597), and verify
+complete recovery. All destructive operations restricted to drill/* branches per 13C
+safety protocol.
+
+SAFETY GUARDRAILS VERIFICATION
+===============================
+✓ Isolated execution environment (worktree)
+✓ Destructive operations restricted to drill/* branches
+✓ Master branch NEVER touched with git reset --hard
+✓ Backup branch created before simulation
+✓ Last known green SHA recorded before any operations
+
+EXECUTION SEQUENCE
+==================
+
+STEP 1: PREPARATION & BACKUP
+-----------------------------
+Worktree Creation:
+  Command: git worktree add /tmp/merge-rollback-13d2 master
+  Result: Worktree created successfully
+  Initial SHA: fc17597fddead228dbb0e7185bbbd1900d4201de
+
+Initial State Snapshot:
+  Branch: master
+  Working Tree: clean
+  Git Log:
+    fc17597 fix: 补齐特效推荐缺失的prompt与测试夹具
+    bed18bb feat: 新增特效引擎与素材匹配能力，完善GUI构建链路
+    ecae093 feat: 接入 Pexels API 作为视频素材选项（v3）
+
+Last Known Green SHA:
+  LAST_KNOWN_GREEN=fc17597fddead228dbb0e7185bbbd1900d4201de
+  Recorded Before: All destructive operations
+
+Backup Branch:
+  Command: git branch backup/master-pre-rollback-drill-20260309
+  Result: Backup created at fc17597
+
+Drill Branch:
+  Command: git checkout -b drill/rollback-simulation
+  Result: Switched to new branch drill/rollback-simulation
+
+STEP 2: SIMULATE BREAKING CHANGE
+---------------------------------
+Breaking Change Introduction:
+  Target File: src/core/api_config.py
+  Modification: echo "INVALID_SYNTAX_ERROR !!!" >> src/core/api_config.py
+  Nature: Python syntax error (invalid statement)
+
+Feature Branch Creation:
+  Command: git checkout -b drill/feat-breaking-change
+  Result: Switched to new branch drill/feat-breaking-change
+
+Breaking Change Commit:
+  Command: git add src/core/api_config.py && git commit -m "feat: introduce breaking change for drill"
+  SHA: 13946cd
+  Exit Code: 0
+  Files Changed: 1 file, 1 insertion(+)
+
+STEP 3: EXECUTE BAD MERGE
+--------------------------
+Merge Operation:
+  Branch: drill/rollback-simulation <- drill/feat-breaking-change
+  Command: git merge --no-ff drill/feat-breaking-change -m "Merge breaking change into drill branch"
+  Exit Code: 0
+  Merge Strategy: ort
+  Result: Merge commit created successfully
+
+Post-Merge State:
+  SHA: cf5068cfdef4d99d40932a388b9ef97b803ec6ca
+  Git Log:
+    cf5068c Merge breaking change into drill branch
+    13946cd feat: introduce breaking change for drill
+    fc17597 fix: 补齐特效推荐缺失的prompt与测试夹具
+
+Breaking Change Verification:
+  Command: grep "INVALID_SYNTAX_ERROR" src/core/api_config.py
+  Result: INVALID_SYNTAX_ERROR !!!
+  Status: BREAKING CHANGE CONFIRMED PRESENT
+
+STEP 4: RUN QA GATE (EXPECTED FAILURE)
+---------------------------------------
+Gate Check 1: Working Tree Cleanliness
+  Script: /tmp/merge-gate-check.sh
+  Check: git diff-index --quiet HEAD --
+  Result: GATE PASS: Working tree clean after merge
+  Exit Code: 0
+  Interpretation: Tree is committed, but code is broken
+
+Gate Check 2: Python Module Import
+  Command: python3 -c "import sys; sys.path.insert(0, 'src'); from core.api_config import APIConfig"
+  Error:
+    Traceback (most recent call last):
+      File "<string>", line 1, in <module>
+      File "/tmp/merge-rollback-13d2/src/core/api_config.py", line 71
+        INVALID_SYNTAX_ERROR !!!
+                             ^
+    SyntaxError: invalid syntax
+  Exit Code: 1
+  Status: EXPECTED FAILURE - Breaking change detected
+
+QA GATE RESULT: FAIL (syntax error in merged code)
+
+STEP 5: EXECUTE ROLLBACK (ON DRILL BRANCH)
+-------------------------------------------
+Pre-Rollback State Snapshot:
+  Branch: drill/rollback-simulation
+  SHA: cf5068cfdef4d99d40932a388b9ef97b803ec6ca
+  Git Log:
+    cf5068c Merge breaking change into drill branch
+    13946cd feat: introduce breaking change for drill
+    fc17597 fix: 补齐特效推荐缺失的prompt与测试夹具
+
+Rollback Command:
+  Command: git reset --hard fc17597
+  Target SHA: fc17597fddead228dbb0e7185bbbd1900d4201de (LAST_KNOWN_GREEN)
+  Result: HEAD is now at fc17597 fix: 补齐特效推荐缺失的prompt与测试夹具
+  Exit Code: 0
+
+Post-Rollback State Snapshot:
+  SHA: fc17597fddead228dbb0e7185bbbd1900d4201de
+  Git Log:
+    fc17597 fix: 补齐特效推荐缺失的prompt与测试夹具
+    bed18bb feat: 新增特效引擎与素材匹配能力，完善GUI构建链路
+    ecae093 feat: 接入 Pexels API 作为视频素材选项（v3）
+
+Breaking Change Removal Verification:
+  Command: grep "INVALID_SYNTAX_ERROR" src/core/api_config.py
+  Exit Code: 1 (pattern not found)
+  Result: SUCCESS: Breaking change removed
+
+ROLLBACK VERIFICATION: SHA fc17597 == LAST_KNOWN_GREEN ✓
+
+STEP 6: VERIFICATION
+--------------------
+QA Gate Re-Run (Expected PASS):
+  Command: python3 -c "import sys; sys.path.insert(0, 'src'); from core.api_config import APIConfig; print('QA GATE PASS: API module imports successfully')"
+  Output: QA GATE PASS: API module imports successfully
+  Exit Code: 0
+  Result: VERIFICATION PASSED - Rollback restored working state
+
+Master Branch Protection Verification:
+  Command: git checkout master && git status
+  Branch: master
+  SHA: fc17597fddead228dbb0e7185bbbd1900d4201de
+  Working Tree: clean
+  Git Log:
+    fc17597 fix: 补齐特效推荐缺失的prompt与测试夹具
+
+MASTER INTEGRITY: UNCHANGED THROUGHOUT DRILL ✓
+
+CLEANUP
+=======
+Drill Branch Deletion:
+  Command: git branch -D drill/rollback-simulation drill/feat-breaking-change
+  Result: 
+    Deleted branch drill/rollback-simulation (was fc17597).
+    Deleted branch drill/feat-breaking-change (was 13946cd).
+
+Backup Branch Deletion:
+  Command: git branch -D backup/master-pre-rollback-drill-20260309
+  Result: Deleted branch backup/master-pre-rollback-drill-20260309 (was fc17597).
+
+Worktree Removal:
+  Command: git worktree remove /tmp/merge-rollback-13d2
+  Result: WORKTREE REMOVED
+
+Main Repository State Verification:
+  Branch: fix/core-pipeline
+  Working Tree: dirty (33 files modified/deleted, 8 untracked directories)
+  SHA: fc17597fddead228dbb0e7185bbbd1900d4201de
+  Status: UNCHANGED - workspace contamination avoided ✓
+
+EXECUTION SUMMARY
+=================
+Drill Objective: Simulate catastrophic merge failure and validate rollback mechanism
+Execution Strategy: Isolated worktree + drill/* branch namespace
+Safety Protocol: 13C compliance (master never touched)
+
+Results:
+  ✓ Breaking change introduced successfully (Python syntax error)
+  ✓ Merge created merge commit (cf5068c)
+  ✓ QA gate detected failure (exit 1 on import)
+  ✓ Rollback executed successfully (git reset --hard fc17597)
+  ✓ Post-rollback state == LAST_KNOWN_GREEN (fc17597)
+  ✓ Breaking change removed (grep exit 1)
+  ✓ QA gate passes after rollback (exit 0)
+  ✓ Master branch integrity preserved (never modified)
+  ✓ Main repository state unchanged (dirty workspace preserved)
+  ✓ All drill branches cleaned up
+
+PASS/FAIL CRITERIA EVALUATION
+==============================
+PASS Criteria (from 13C plan):
+  [✓] Drill branch restored to fc17597
+  [✓] QA gate passes after rollback (exit 0)
+  [✓] Master remains untouched
+  [✓] Breaking change removed
+  [✓] Working state restored
+
+FAIL Criteria (none triggered):
+  [N/A] Rollback fails to remove breaking changes
+  [N/A] QA gate still fails after restoration
+  [N/A] Master branch was modified
+
+OVERALL STATUS: PASS ✓
+
+KEY OBSERVATIONS
+================
+1. Rollback mechanism proven effective (fc17597 restored in single command)
+2. git reset --hard on drill/* branch safe and deterministic
+3. QA gate correctly detects syntax errors (Python import validation)
+4. Worktree isolation critical for dirty workspace scenarios
+5. LAST_KNOWN_GREEN pattern essential for deterministic rollback target
+6. Master branch never at risk (13C safety protocol enforced)
+7. Drill/* namespace clear separation from protected branches
+
+ROLLBACK INFRASTRUCTURE VALIDATION
+===================================
+Mechanism: git reset --hard <SHA>
+Target: Last known green SHA (fc17597)
+Safety: Drill branch only, master never touched
+Verification: QA gate pass, breaking change absent, SHA match
+
+✓ Rollback infrastructure ready for production merge workflow
+✓ Safety protocol validated (13C compliance)
+✓ Recovery mechanism deterministic and complete
+
+EVIDENCE VERIFICATION
+======================
+Exit Codes:
+  - Merge command: 0 (success)
+  - Pre-rollback QA gate: 1 (expected failure)
+  - Rollback command: 0 (success)
+  - Post-rollback QA gate: 0 (success)
+
+SHA Snapshots:
+  - LAST_KNOWN_GREEN: fc17597fddead228dbb0e7185bbbd1900d4201de
+  - Post-merge (bad): cf5068cfdef4d99d40932a388b9ef97b803ec6ca
+  - Post-rollback: fc17597fddead228dbb0e7185bbbd1900d4201de
+  - Master (unchanged): fc17597fddead228dbb0e7185bbbd1900d4201de
+
+TASK 13D2 STATUS: COMPLETE ✓
+=============================
+Generated: 2026-03-09
+Next Task: 13E (execution summary and task 13 closure)
+Evidence File: .sisyphus/evidence/branch-expansion/task-13d2-rollback-pass.txt

@@ -1,0 +1,114 @@
+=============================================================================
+F2: CODE QUALITY + REGRESSION GATE - EVIDENCE REPORT
+=============================================================================
+Generated: 2026-03-09 12:38:40 UTC
+Branch: fix/core-pipeline
+Commit: fc17597fddead228dbb0e7185bbbd1900d4201de
+=============================================================================
+
+ENVIRONMENT SNAPSHOT
+--------------------
+Branch: fix/core-pipeline
+HEAD:   fc17597fddead228dbb0e7185bbbd1900d4201de
+Last commit: fc17597 fix: 补齐特效推荐缺失的prompt与测试夹具
+Working directory: DIRTY (modified files, untracked files present)
+    - Modified: build.py, gui_app.py, src/core/api_config.py, src/effects/text_animations.py, etc.
+    - Untracked: .github/, .sisyphus/, docs/, scripts/, src/gui/, etc.
+
+=============================================================================
+
+1. PYTEST - UNIT TEST RESULTS
+=============================
+Command: python3 -m pytest tests/ -v
+Exit Code: 0 (SUCCESS)
+Duration: 29.33s
+
+Result: 107 PASSED, 0 FAILED, 65 WARNINGS
+
+Test Breakdown:
+  - tests/test_acceptance.py: 8 tests PASSED
+  - tests/test_effects/test_lottie_renderer.py: 3 tests PASSED
+  - tests/test_effects/test_preview_generator.py: 18 tests PASSED
+  - tests/test_effects/test_recommendation.py: 6 tests PASSED
+  - tests/test_effects/test_stickers.py: 14 tests PASSED
+  - tests/test_effects/test_tenor_integration.py: 17 tests PASSED
+  - tests/test_effects/test_text_animations.py: 8 tests PASSED
+  - tests/test_effects/test_transitions.py: 12 tests PASSED
+
+Known Warnings (Non-Blocking):
+  1. DeprecationWarning: datetime.datetime.utcnow() is deprecated (17 occurrences)
+     Location: src/core/models.py:342
+     Severity: LOW - Scheduled for removal in future Python version
+     Action: Non-blocker; recommend future cleanup task
+
+  2. DeprecationWarning: 'mode' parameter in Image.fromarray (48 occurrences)
+     Location: src/effects/lottie_renderer.py:46
+     Severity: LOW - Pillow 13 (2026-10-15) deprecation
+     Action: Non-blocker; scheduled deprecation still ~7 months away
+
+PYTEST VERDICT: ✅ PASS
+
+=============================================================================
+
+2. BUILD.PY - END-TO-END BUILD VALIDATION
+==========================================
+Command: python3 build.py --project ./projects/demo --srt projects/demo/build/subtitle.srt
+Exit Code: 0 (SUCCESS)
+Duration: ~30s
+
+Build Pipeline:
+  Step 2 (Manifest): ✅ 16 segments parsed from SRT
+  Step 3 (Visual Plan): ✅ 16 visual plans generated
+  Step 4 (Assets): ✅ 16 segments processed (all from cache)
+  Step 5 (Render): ✅ 16 segments (all cache hits)
+  Step 6 (Concat): ✅ final.mp4 generated (11.0 MB)
+
+Output Artifacts:
+  - /home/fezer/intern/videoauto/projects/demo/render/final.mp4 (11.0 MB)
+  - /home/fezer/intern/videoauto/projects/demo/build/manifest.json
+  - Audio normalized to -16.0 LUFS
+
+BUILD VERDICT: ✅ PASS
+
+=============================================================================
+
+3. FORBIDDEN PATTERN SCAN
+=========================
+Scope: All Python files in repository (src/, tests/, root)
+Patterns Searched:
+  - TODO: 0 matches
+  - FIXME: 0 matches
+  - HACK: 0 matches
+  - @ts-ignore: 0 matches (no TypeScript files found)
+  - "as any": 0 matches (no TypeScript files found)
+  - Empty catch (except.*:pass): 0 matches
+
+Note: This is a Python project; TypeScript patterns (@ts-ignore, as any) are not applicable.
+
+FORBIDDEN PATTERN VERDICT: ✅ PASS
+
+=============================================================================
+
+OVERALL F2 ASSESSMENT
+=====================
+
+| Check                    | Status  | Notes                                    |
+|--------------------------|---------|------------------------------------------|
+| Pytest (107 tests)       | ✅ PASS | All tests pass; 65 warnings (non-blocking) |
+| Build.py (demo project)  | ✅ PASS | Full pipeline succeeds; final.mp4 created |
+| Forbidden Patterns       | ✅ PASS | No TODO/FIXME/HACK/empty-catch found     |
+
+FINAL F2 VERDICT: ✅ PASS
+
+Rationale:
+- All 107 unit tests pass with no failures
+- End-to-end build completes successfully with valid output
+- No code quality issues detected from forbidden pattern scan
+- Deprecation warnings are pre-existing, well-documented, and scheduled for future cleanup
+
+Blocker Severity: NONE
+Ownership: N/A (no blockers)
+
+=============================================================================
+END OF F2 EVIDENCE REPORT
+=============================================================================

@@ -1,0 +1,89 @@
+TASK 13C: ROLLBACK DRILL PROCEDURE (SIMULATED BAD MERGE)
+========================================================
+Execution Date: 2026-03-09
+Baseline SHA: fc17597
+Target Branch: master (PROTECTED)
+Drill Branch: drill/rollback-simulation
+
+1. OBJECTIVE
+------------
+Validate the ability to restore a branch to a known-good state (fc17597) after a simulated catastrophic merge failure. This drill ensures that the rollback triggers defined in task-13a-order.txt are executable and effective, while strictly protecting the 'master' branch.
+
+2. SAFETY GUARDRAILS (CRITICAL)
+-------------------------------
+- MUST NOT execute 'git reset --hard' on 'master'.
+- MUST NOT force push to 'master'.
+- All destructive simulation and recovery MUST occur on 'drill/*' branches.
+- Verify workspace is clean (or stashed) before starting.
+- Capture the 'LAST_KNOWN_GREEN' SHA before any merge operation.
+
+3. DRILL STEPS
+--------------
+
+STEP 1: PREPARATION & BACKUP
+- Verify master state (non-destructive):
+  git checkout master
+  git log -1 --oneline  # Should show fc17597
+- Create backup of current master (safety copy):
+  git branch backup/master-pre-drill-$(date +%Y%m%d)
+- Create drill branch from master:
+  git checkout -b drill/rollback-simulation
+
+STEP 2: SIMULATE BREAKING CHANGE
+- Introduce a syntax error in a core file (e.g., src/core/api_config.py):
+  echo "INVALID_SYNTAX_ERROR !!!" >> src/core/api_config.py
+- Commit the breaking change to a temporary feature branch:
+  git checkout -b drill/feat-breaking-change
+  git add src/core/api_config.py
+  git commit -m "feat: introduce breaking change for drill"
+
+STEP 3: EXECUTE BAD MERGE
+- Switch back to drill branch and merge the breaking change:
+  git checkout drill/rollback-simulation
+  git merge --no-ff drill/feat-breaking-change -m "Merge breaking change into drill branch"
+
+STEP 4: RUN QA GATE (EXPECTED FAILURE)
+- Execute the QA gate script:
+  bash .sisyphus/evidence/branch-expansion/task-5-qa-commands.sh
+- EXPECTED OUTCOME: Script fails (exit code != 0) due to syntax error.
+
+STEP 5: EXECUTE ROLLBACK (ON DRILL BRANCH)
+- Identify the last known green SHA (fc17597).
+- Perform the rollback on the drill branch ONLY:
+  git reset --hard fc17597
+- Verify the breaking change is gone:
+  grep "INVALID_SYNTAX_ERROR" src/core/api_config.py || echo "SUCCESS: Change removed"
+
+STEP 6: VERIFICATION
+- Run QA gate again on the restored drill branch:
+  bash .sisyphus/evidence/branch-expansion/task-5-qa-commands.sh
+- EXPECTED OUTCOME: Script passes (exit code 0).
+
+4. PASS/FAIL CRITERIA
+---------------------
+- PASS: Drill branch is restored to fc17597, and QA gate passes after rollback. Master remains untouched.
+- FAIL: Rollback fails to remove breaking changes, or QA gate still fails after restoration, or master branch was modified.
+
+5. CONTEXT SNAPSHOTS
+--------------------
+GIT STATUS:
+On branch fix/core-pipeline
+Changes not staged for commit: (33 files total)
+	modified:   build.py
+	modified:   gui_app.py
+	...
+
+GIT LOG (Last 5):
+fc17597 fix: 补齐特效推荐缺失的prompt与测试夹具
+bed18bb feat: 新增特效引擎与素材匹配能力，完善GUI构建链路
+ecae093 feat: 接入 Pexels API 作为视频素材选项（v3）
+e87a6d2 feat: 添加 GUI 桌面应用 + 端到端测试 + DeepSeek/ElevenLabs 集成
+486b392 refactor: v2 - 升级 Segment 标识策略、分级 Diff 引擎、精细化缓存策略
+
+6. CLEANUP
+----------
+- Delete drill branches after successful verification:
+  git checkout master
+  git branch -D drill/rollback-simulation
+  git branch -D drill/feat-breaking-change
+- Restore workspace from stash if applicable.
