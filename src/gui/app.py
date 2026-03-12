@@ -64,7 +64,7 @@ class VideoAutomationApp(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("视频自动化工作流  |  AI Video Pipeline")
-        self.setMinimumSize(1100, 750)
+        self.setMinimumSize(1024, 700)
         self.resize(1200, 820)
         self.setStyleSheet(STYLE_SHEET)
 
@@ -158,8 +158,8 @@ class VideoAutomationApp(QMainWindow):
 
     def _make_left_panel(self):
         panel = QWidget()
-        panel.setMinimumWidth(380)
-        panel.setMaximumWidth(480)
+        panel.setMinimumWidth(280)
+        panel.setMaximumWidth(420)
         panel.setStyleSheet(f"background-color: {COLORS['bg_card']}; border-right: 1px solid {COLORS['border']};")
 
         layout = QVBoxLayout(panel)
@@ -201,6 +201,15 @@ class VideoAutomationApp(QMainWindow):
         return panel
 
     def _make_new_project_tab(self):
+        # Wrap content in scroll area for small window support
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setStyleSheet("""
+            QScrollArea { background: transparent; border: none; }
+            QScrollBar:horizontal { height: 0px; }
+        """)
+
         widget = QWidget()
         widget.setStyleSheet("background: transparent;")
         layout = QVBoxLayout(widget)
@@ -287,7 +296,7 @@ class VideoAutomationApp(QMainWindow):
         asset_layout.setSpacing(6)
 
         priority_label = QLabel(
-            "优先级： ① PDF图表 → ② Pexels视频 → ③ Pexels图片 → ④ AI生成 → ⑤ 模板兜底"
+            "优先级： ① PDF图表 → ② Pexels视频 → ③ Pexels图片 → ④ AI生成 → ⑤ 模板兜底"
         )
         priority_label.setStyleSheet(
             f"color: {COLORS['text_secondary']}; font-size: 11px; "
@@ -313,7 +322,7 @@ class VideoAutomationApp(QMainWindow):
         quality_row.addWidget(QLabel("Pexels 视频质量:"))
         self._pexels_quality_combo = QComboBox()
         self._pexels_quality_combo.addItems(["hd (1080p, 推荐)", "sd (720p, 省流量)", "uhd (4K, 最高质量)"])
-        self._pexels_quality_combo.setFixedWidth(180)
+        self._pexels_quality_combo.setFixedWidth(160)
         quality_row.addWidget(self._pexels_quality_combo)
         quality_row.addStretch()
         asset_layout.addLayout(quality_row)
@@ -333,9 +342,19 @@ class VideoAutomationApp(QMainWindow):
         layout.addWidget(self._btn_stop)
 
         layout.addStretch()
-        return widget
+        scroll.setWidget(widget)
+        return scroll
 
     def _make_incremental_tab(self):
+        # Wrap content in scroll area for small window support
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setStyleSheet("""
+            QScrollArea { background: transparent; border: none; }
+            QScrollBar:horizontal { height: 0px; }
+        """)
+
         widget = QWidget()
         widget.setStyleSheet("background: transparent;")
         layout = QVBoxLayout(widget)
@@ -397,7 +416,8 @@ class VideoAutomationApp(QMainWindow):
         diff_layout = QVBoxLayout(diff_group)
         self._diff_preview = QTextEdit()
         self._diff_preview.setReadOnly(True)
-        self._diff_preview.setFixedHeight(100)
+        self._diff_preview.setMinimumHeight(60)
+        self._diff_preview.setMaximumHeight(120)
         self._diff_preview.setPlaceholderText("运行后显示 Diff 摘要...")
         diff_layout.addWidget(self._diff_preview)
         layout.addWidget(diff_group)
@@ -408,7 +428,8 @@ class VideoAutomationApp(QMainWindow):
         layout.addWidget(self._btn_inc_start)
 
         layout.addStretch()
-        return widget
+        scroll.setWidget(widget)
+        return scroll
 
     def _make_right_panel(self):
         panel = QWidget()
