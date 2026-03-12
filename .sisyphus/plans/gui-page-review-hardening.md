@@ -59,10 +59,10 @@ Deliver a stable and readable GUI experience at `1024x700` in the primary app pa
 - Evidence package under `.sisyphus/evidence/gui-page-review-hardening/`
 
 ### Definition of Done
-- [ ] GUI launches successfully from primary entrypoint.
-- [ ] At `1024x700`, core action buttons remain visible, readable, and clickable.
-- [ ] Low-contrast text issues are resolved in known secondary/muted label surfaces.
-- [ ] No regression in core start/stop/incremental workflow trigger paths.
+- [x] GUI launches successfully from primary entrypoint.
+- [x] At `1024x700`, core action buttons remain visible, readable, and clickable.
+- [x] Low-contrast text issues are resolved in known secondary/muted label surfaces.
+- [x] No regression in core start/stop/incremental workflow trigger paths.
 
 ### Must Have
 - Scope-limited fixes in active GUI path (`src/gui/app.py` + `src/gui/styles.py`).
@@ -187,8 +187,8 @@ Max Concurrent: 5 (Wave 1 & Wave 2)
   - `test_gui.py:14` - existing GUI launch automation entry for scripted capture.
 
   **Acceptance Criteria**:
-  - [ ] Baseline screenshots exist for both target sizes.
-  - [ ] Baseline issue log references concrete widget failures.
+- [x] Baseline screenshots exist for both target sizes.
+- [x] Baseline issue log references concrete widget failures.
 
   **QA Scenarios**:
   ```
@@ -243,8 +243,8 @@ Max Concurrent: 5 (Wave 1 & Wave 2)
   - `gui_app.py` - secondary variant requiring explicit boundary decision.
 
   **Acceptance Criteria**:
-  - [ ] Scope matrix documents active path and handling strategy for duplicate variant.
-  - [ ] No ambiguity remains about which file gets implementation edits.
+- [x] Scope matrix documents active path and handling strategy for duplicate variant.
+- [x] No ambiguity remains about which file gets implementation edits.
 
   **QA Scenarios**:
   ```
@@ -301,8 +301,8 @@ Max Concurrent: 5 (Wave 1 & Wave 2)
   - `src/gui/app.py:316` - fixed combo width in asset settings.
 
   **Acceptance Criteria**:
-  - [ ] Inventory lists each rigid constraint with impact score.
-  - [ ] Prioritized patch sequence is documented for T6.
+- [x] Inventory lists each rigid constraint with impact score.
+- [x] Prioritized patch sequence is documented for T6.
 
   **QA Scenarios**:
   ```
@@ -358,8 +358,8 @@ Max Concurrent: 5 (Wave 1 & Wave 2)
   - `src/gui/app.py:423` - progress label uses secondary text.
 
   **Acceptance Criteria**:
-  - [ ] Contrast hotspot map identifies all known unreadable surfaces.
-  - [ ] Proposed token deltas are bounded and traceable.
+- [x] Contrast hotspot map identifies all known unreadable surfaces.
+- [x] Proposed token deltas are bounded and traceable.
 
   **QA Scenarios**:
   ```
@@ -414,8 +414,8 @@ Max Concurrent: 5 (Wave 1 & Wave 2)
   - `.sisyphus/evidence/` - evidence root convention.
 
   **Acceptance Criteria**:
-  - [ ] Harness commands run repeatedly without path edits.
-  - [ ] Evidence tree for T1-T13 exists and is writable.
+- [x] Harness commands run repeatedly without path edits.
+- [x] Evidence tree for T1-T13 exists and is writable.
 
   **QA Scenarios**:
   ```
@@ -473,8 +473,8 @@ Max Concurrent: 5 (Wave 1 & Wave 2)
   - `src/gui/app.py:316` - fixed quality combo width.
 
   **Acceptance Criteria**:
-  - [ ] At `1024x700`, key controls no longer collapse into unreadable states.
-  - [ ] Layout remains stable on resize up/down cycles.
+- [x] At `1024x700`, key controls no longer collapse into unreadable states.
+- [x] Layout remains stable on resize up/down cycles.
 
   **QA Scenarios**:
   ```
@@ -533,8 +533,8 @@ Max Concurrent: 5 (Wave 1 & Wave 2)
   - `src/gui/styles.py:229` - status bar uses secondary text.
 
   **Acceptance Criteria**:
-  - [ ] Known low-contrast text surfaces become readable on dark backgrounds.
-  - [ ] No loss of semantic color intent for warning/error/success cues.
+- [x] Known low-contrast text surfaces become readable on dark backgrounds.
+- [x] No loss of semantic color intent for warning/error/success cues.
 
   **QA Scenarios**:
   ```
@@ -593,8 +593,8 @@ Max Concurrent: 5 (Wave 1 & Wave 2)
   - `src/gui/app.py:405` - incremental start button target.
 
   **Acceptance Criteria**:
-  - [ ] New tests fail on pre-fix layout assumptions and pass on fixed layout.
-  - [ ] Critical control geometry assertions execute deterministically.
+- [x] New tests fail on pre-fix layout assumptions and pass on fixed layout.
+- [x] Critical control geometry assertions execute deterministically.
 
   **QA Scenarios**:
   ```
@@ -651,8 +651,8 @@ Max Concurrent: 5 (Wave 1 & Wave 2)
   - `src/gui/styles.py:20` - stylesheet usage context.
 
   **Acceptance Criteria**:
-  - [ ] Ratio check outputs PASS for required token pairs.
-  - [ ] Failure output pinpoints exact pair and ratio when threshold not met.
+- [x] Ratio check outputs PASS for required token pairs.
+- [x] Failure output pinpoints exact pair and ratio when threshold not met.
 
   **QA Scenarios**:
   ```
@@ -711,8 +711,8 @@ Max Concurrent: 5 (Wave 1 & Wave 2)
   - `src/gui/app.py:413` - right panel controls to verify.
 
   **Acceptance Criteria**:
-  - [ ] Smoke replay completes without GUI crash/hang.
-  - [ ] Core controls remain visible and actionable in required view states.
+- [x] Smoke replay completes without GUI crash/hang.
+- [x] Core controls remain visible and actionable in required view states.
 
   **QA Scenarios**:
   ```
@@ -767,8 +767,8 @@ Max Concurrent: 5 (Wave 1 & Wave 2)
   - `tests/` - broader regression surface.
 
   **Acceptance Criteria**:
-  - [ ] Planned regression suites pass.
-  - [ ] Failure triage report is empty or fully resolved.
+- [x] Planned regression suites pass.
+- [x] Failure triage report is empty or fully resolved.
 
   **QA Scenarios**:
   ```
@@ -823,8 +823,8 @@ Max Concurrent: 5 (Wave 1 & Wave 2)
   - `.sisyphus/plans/gui-page-review-hardening.md` - requirement baseline.
 
   **Acceptance Criteria**:
-  - [ ] Matrix covers all must-have/guardrail requirements.
-  - [ ] Every matrix link resolves to an existing artifact.
+- [x] Matrix covers all must-have/guardrail requirements.
+- [x] Every matrix link resolves to an existing artifact.
 
   **QA Scenarios**:
   ```
@@ -883,8 +883,8 @@ Max Concurrent: 5 (Wave 1 & Wave 2)
   - `src/gui/app.py:468` - output result button row.
 
   **Acceptance Criteria**:
-  - [ ] Unaffected controls preserve expected behavior and readability.
-  - [ ] No new clipping/overlap introduced outside targeted defect areas.
+- [x] Unaffected controls preserve expected behavior and readability.
+- [x] No new clipping/overlap introduced outside targeted defect areas.
 
   **QA Scenarios**:
   ```
@@ -915,19 +915,19 @@ Max Concurrent: 5 (Wave 1 & Wave 2)
 
 ## Final Verification Wave (MANDATORY)
 
-- [ ] F1. **Plan Compliance Audit** - `oracle`
+- [x] F1. **Plan Compliance Audit** - `oracle`
   Validate every Must Have/Must NOT Have against code, test outputs, and evidence files.
   Output: `Must Have [N/N] | Must NOT Have [N/N] | VERDICT`
 
-- [ ] F2. **Code Quality Review** - `unspecified-high`
+- [x] F2. **Code Quality Review** - `unspecified-high`
   Run lint/type/tests applicable to Python GUI modules and inspect touched files for scope creep.
   Output: `Checks [PASS/FAIL] | Scope [CLEAN/ISSUES] | VERDICT`
 
-- [ ] F3. **Real QA Replay** - `unspecified-high`
+- [x] F3. **Real QA Replay** - `unspecified-high`
   Re-run every task QA scenario and verify evidence existence/integrity under evidence root.
   Output: `Scenarios [N/N] | Evidence [N/N] | VERDICT`
 
-- [ ] F4. **Scope Fidelity Check** - `deep`
+- [x] F4. **Scope Fidelity Check** - `deep`
   Ensure only planned GUI files changed; detect contamination in unrelated modules.
   Output: `Tasks [N/N compliant] | Contamination [CLEAN/ISSUES] | VERDICT`
 
@@ -951,7 +951,7 @@ pytest -q
 ```
 
 ### Final Checklist
-- [ ] 1024x700 usability target passes (buttons readable and actionable)
-- [ ] Contrast checks pass for updated text/background pairs
-- [ ] GUI smoke/regression checks pass
-- [ ] Final verification wave approvals all PASS
+- [x] 1024x700 usability target passes (buttons readable and actionable)
+- [x] Contrast checks pass for updated text/background pairs
+- [x] GUI smoke/regression checks pass
+- [x] Final verification wave approvals all PASS

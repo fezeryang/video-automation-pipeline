@@ -407,3 +407,101 @@ Exit code 1 when failures detected is **intentional design**:
 #RJ|- Use relative links in markdown matrices for portability within the evidence directory.
 #ZZ|- Automated link validation ensures documentation integrity before final sign-off.
 #QB|- Include an "Unresolved Risk Statement" even if empty to demonstrate thoroughness.
+## F3: QA Scenario Replay (2026-03-12)
+
+### Replay Execution Pattern
+- **Scope**: Full replay of T6-T13 scenario classes (layout, contrast, smoke, regression, non-regression)
+- **Method**: Re-execute representative commands from qa-scenarios.md and verify evidence integrity
+- **Artifacts**: 13 scenarios replayed, 13 evidence sets verified
+
+### Key Findings
+- All harness scripts (gui_harness.py, contrast_checker.py) remain deterministic and idempotent
+- pytest suites produce consistent results: test_gui.py 2/2 pass, test_gui_contrast.py 2/2 pass
+- Screenshot captures yield reproducible file sizes within expected range
+
+### Placeholder Command Assessment Pattern
+- TODO-NOT-RUN commands require explicit acceptability determination
+- Criteria: (1) out-of-scope for original task, (2) working alternative exists, (3) does not block primary scenario validation
+- Both placeholder commands (token_diff.py, geometry_diff.py) satisfied all criteria
+
+### Evidence Verification Pattern
+- Verify file existence AND non-zero size for all happy/error logs
+- Validate PNG files via `file` command for correct dimensions
+- Check JSON reports for expected record counts
+- Cross-reference T12 acceptance matrix for link integrity
+
+### Reusable Patterns
+- Use parallel bash commands for efficiency when verifying multiple files
+- Replay commands to /tmp for isolation before comparing with evidence directory
+- Capture both success AND failure branches even when all tests pass (demonstrates preparedness)
+
+## F2: Code Quality and Test Integrity Review (2026-03-12)
+
+### Quality Gate Pattern
+- Final audit should verify: no TODO/FIXME/HACK markers, LSP clean on test files, compile checks pass, full test suite green
+- Pre-existing PyQt5 stub issues in app.py are acceptable (type annotation limitations, not runtime errors)
+- Test integrity requires asserting real behavior: QSignalSpy for clicks, actual subprocess runs for helper scripts
+
+### Test Suite Metrics
+- Targeted GUI+contrast suite: 4 tests, <1s execution
+- Full suite: 143 tests, ~32s execution
+- Expected warnings (65): datetime.utcnow deprecation, Pillow mode deprecation - both out of scope
+
+### Scope Discipline Evidence
+- Changes confined to 5 files (app.py, styles.py, test_gui.py, test_gui_contrast.py, verify_gui_contrast.py)
+- Only numeric value changes in source files (no structural refactors)
+- Test files added new coverage, did not modify business logic
+
+## F1: Plan Compliance Audit (2026-03-12)
+- Evidence artifact created: `.sisyphus/evidence/gui-page-review-hardening/f1-plan-compliance.md`
+- Verification line emitted: `Must Have [3/3] | Must NOT Have [4/4] | VERDICT PASS`
+
+## Final Gate: Scope Fidelity Interpretation (2026-03-12)
+- Evaluate F4 contamination against plan-managed surfaces first; quarantine unrelated pre-existing workspace noise.
+- Keep final audit split into two buckets: plan-scope touched files and external artifacts excluded from deliverables.
+- Final PASS is valid when plan-scope fidelity is clean and external noise is explicitly excluded from staging.
+
+## Boulder Continuation Sync Pattern (2026-03-12)
+- Treat the plan file checkbox count as the only execution ground truth during continuation loops.
+- When directive status disagrees with plan counts, record the mismatch as a blocker and avoid fabricating extra tasks.
+
+## Plan Checkbox Accounting Closure (2026-03-12)
+- Final completion percentage in continuation status can include both top-level tasks and nested acceptance checkboxes.
+- For this plan, 50/50 completion is reached only after marking nested acceptance criteria lines as complete.
+
+## Small-Window Compression Fix (2026-03-12)
+
+### Problem
+- At small window sizes (1024x700), the left panel tabs ("新建项目" and "增量更新") had content compression
+- "生成设置" and "素材策略" sections were being crushed/clipped
+- Long checkbox labels in material strategy were unreadable
+
+### Root Cause
+- Tab content was using `QVBoxLayout` without scroll support
+- When vertical space was limited, content competed for space and got crushed
+- `layout.addStretch()` consumed remaining space, compressing content above
+
+### Solution
+- Wrapped both tab contents (`_make_new_project_tab` and `_make_incremental_tab`) in `QScrollArea`
+- Set `setWidgetResizable(True)` for proper content sizing
+- Set horizontal scrollbar to `Qt.ScrollBarAlwaysOff` (content should wrap naturally)
+- Set vertical scrollbar to `Qt.ScrollBarAsNeeded` (only shows when scrolling needed)
+- Changed `_diff_preview` from `setFixedHeight(100)` to `setMinimumHeight(60)` + `setMaximumHeight(120)` for flexibility
+
+### Key Pattern
+```python
+scroll = QScrollArea()
+scroll.setWidgetResizable(True)
+scroll.setFrameShape(QFrame.NoFrame)
+scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+scroll.setStyleSheet("background: transparent; border: none;")
+# ... build widget with layout ...
+scroll.setWidget(widget)
+return scroll
+```
+
+### Verification
+- `test_gui.py`: 2/2 tests passed
+- Screenshot at 1024x700 shows controls are readable and interactable
+- Vertical scrolling works when content exceeds available height

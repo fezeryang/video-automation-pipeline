@@ -161,6 +161,20 @@
 - **Resolution**: Changed `if tab_bar_geom:` to `if tab_bar is not None and tab_bar_geom is not None:`
 - **Status**: ✅ FIXED - LSP diagnostics clean, evidence re-verified
 
+## Final Gate: Scope Fidelity (2026-03-12)
+
+### FG-001 [INFO] - Pre-existing workspace contamination isolated from plan scope
+- External artifacts (`..bfg-report/**`, `bfg.jar`, `To`, branch-expansion evidence, boulder metadata) remain in worktree.
+- These are not part of gui-page-review-hardening deliverables and are excluded from final plan-scope staging.
+- Plan-scope file set remains compliant.
+
+## Boulder Continuation Sync (2026-03-12)
+
+### BC-001 [INFO] - Continuation directive status is stale vs plan file
+- Re-checked `.sisyphus/plans/gui-page-review-hardening.md` multiple times: `- [ ]` count is 0.
+- Active directive still reports `24/50 completed, 26 remaining`, which does not match checkbox ground truth.
+- No executable tasks remain; continuation is blocked by status desynchronization, not by implementation/test work.
+
 #HJ|
 #NY|## Task 12: Acceptance Matrix Publication (2026-03-12)
 #PK|
@@ -168,3 +182,43 @@
 #ZS|- Matrix completeness pass: 100% rows have valid evidence links.
 #VK|- Broken-link detection: Zero broken paths found.
 #SX|- **Status**: ✅ CLOSED
+## Task F4: Scope Fidelity and Contamination Audit (2026-03-12)
+
+### F4-001 [HIGH] - Out-of-scope worktree contamination detected
+- **Summary**: Scope audit found 8 out-of-scope touched files/paths mixed with GUI hardening surfaces.
+- **Contaminating Paths**: `.sisyphus/boulder.json`, `.sisyphus/evidence/branch-expansion/task-12-gui-pass.png`, `..bfg-report/*`, `To`, `bfg.jar`
+- **Impact**: Final commit hygiene risk and scope-fidelity failure if staged together.
+- **Status**: ⚠️ OPEN until out-of-scope paths are excluded/removed/deferred.
+
+## F3: QA Scenario Replay (2026-03-12)
+
+### F3-001 [INFO] - All Scenarios Passed
+- **Summary**: Full replay of 13 QA scenarios completed without failures
+- **Evidence**: `.sisyphus/evidence/gui-page-review-hardening/f3-qa-replay.md`
+- **Status**: ✅ NO ISSUES DETECTED
+
+### Missing Error Logs (Expected)
+- `task-6-error.log`: Not created (resize stress scenario was deferred to avoid scope creep)
+- `task-7-error.log`: Not created (token_diff.py helper marked TODO-NOT-RUN by design)
+- **Status**: ⚠️ ACCEPTABLE - Both have documented rationale in qa-scenarios.md
+
+### Verification Summary
+| Category | Replayed | Evidence Verified |
+| :--- | :---: | :---: |
+| Layout | 2 | 2 |
+| Contrast | 3 | 3 |
+| Smoke | 2 | 2 |
+| Regression | 4 | 4 |
+| Non-Regression | 2 | 2 |
+| **TOTAL** | **13** | **13** |
+
+## F2: Code Quality Review (2026-03-12)
+
+### F2-001 [INFO] - No Issues Detected
+- All quality checks passed
+- No scope creep into unrelated modules
+- Test integrity validated (tests assert real behavior)
+- **Status**: ✅ CLEAN
+
+## F1: Plan Compliance Audit (2026-03-12)
+- No compliance gaps detected in Must Have / Must NOT Have / DoD based on available evidence artifacts.

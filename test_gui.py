@@ -1,109 +1,113 @@
-import sys
+# pyright: reportMissingImports=false
 import os
-import time
+import sys
 from pathlib import Path
-from PyQt5.QtWidgets import QApplication
-from PyQt5.QtCore import QTimer
 
-# 确保项目路径在 sys.path 中
+import pytest
+from PyQt5.QtTest import QSignalSpy
+from PyQt5.QtWidgets import QApplication, QTabWidget
+
 APP_DIR = Path(__file__).parent
 sys.path.insert(0, str(APP_DIR))
 
 from src.gui.app import VideoAutomationApp
 
-def run_test():
-    print("Starting app...")
-    app = QApplication(sys.argv)
-    print("App created")
+TARGET_WIDTH = 1024
+TARGET_HEIGHT = 700
+MIN_BUTTON_WIDTH = 60
+MIN_BUTTON_HEIGHT = 28
+
+
+def _get_or_create_app():
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    app = QApplication.instance()
+    if app is None:
+        app = QApplication([])
+    return app
+
+
+def _process_events(app) -> None:
+    for _ in range(3):
+        app.processEvents()
+
+
+def _disconnect_all_click_handlers(button) -> None:
+    while True:
+        try:
+            button.clicked.disconnect()
+        except TypeError:
+            break
+
+
+def _assert_control_bounds(widget, name: str) -> None:
+    geometry = widget.geometry()
+    assert geometry.width() >= MIN_BUTTON_WIDTH, f"{name} width too small: {geometry.width()}"
+    assert geometry.height() >= MIN_BUTTON_HEIGHT, f"{name} height too small: {geometry.height()}"
+
+
+@pytest.fixture
+def gui_window():
+    app = _get_or_create_app()
     window = VideoAutomationApp()
-    print("Window created")
+    window.resize(TARGET_WIDTH, TARGET_HEIGHT)
     window.show()
-    print("Window shown")
+    _process_events(app)
 
-    # 模拟用户输入
-    window._pdf_path_edit.setText(str(APP_DIR / "input" / "source.pdf"))
-    window._project_name_edit.setText("test_gui_project")
-    
-    # Mock the worker thread's run method to simulate success
-    def mock_run(self):
-        print("Worker thread started")
-        self.step_signal.emit(0, "active")
-        self.progress_signal.emit("抽取 PDF 文本...")
-        time.sleep(0.1)
-        self.step_signal.emit(0, "done")
-        self.percent_signal.emit(10)
-        
-        self.step_signal.emit(1, "active")
-        self.progress_signal.emit("DeepSeek 生成脚本...")
-        time.sleep(0.1)
-        self.step_signal.emit(1, "done")
-        self.percent_signal.emit(20)
-        
-        self.step_signal.emit(2, "active")
-        self.progress_signal.emit("ElevenLabs TTS 语音...")
-        time.sleep(0.1)
-        self.step_signal.emit(2, "done")
-        self.percent_signal.emit(32)
-        
-        self.step_signal.emit(3, "active")
-        self.progress_signal.emit("Whisper 字幕对齐...")
-        time.sleep(0.1)
-        self.step_signal.emit(3, "done")
-        self.percent_signal.emit(45)
-        
-        self.step_signal.emit(4, "active")
-        self.progress_signal.emit("生成 Manifest...")
-        time.sleep(0.1)
-        self.step_signal.emit(4, "done")
-        self.percent_signal.emit(55)
-        
-        self.step_signal.emit(5, "active")
-        self.progress_signal.emit("DeepSeek 生成 Visual Plan...")
-        time.sleep(0.1)
-        self.step_signal.emit(5, "done")
-        self.percent_signal.emit(65)
-        
-        self.step_signal.emit(6, "active")
-        self.progress_signal.emit("素材处理...")
-        time.sleep(0.1)
-        self.step_signal.emit(6, "done")
-        self.percent_signal.emit(72)
-        
-        self.step_signal.emit(7, "active")
-        self.progress_signal.emit("FFmpeg 分段渲染...")
-        time.sleep(0.1)
-        self.step_signal.emit(7, "done")
-        self.percent_signal.emit(90)
-        
-        self.step_signal.emit(8, "active")
-        self.progress_signal.emit("拼接合成 final.mp4...")
-        time.sleep(0.1)
-        self.step_signal.emit(8, "done")
-        self.percent_signal.emit(100)
-        
-        self.finished_signal.emit(True, str(APP_DIR / "projects" / "test_gui_project" / "render" / "final.mp4"))
-        print("Worker thread finished")
+    yield app, window
 
-    from src.gui.worker import WorkerThread
-    WorkerThread.run = mock_run
+    window.close()
+    _process_events(app)
 
-    # 触发构建
-    print("Starting build...")
-    window._start_build()
-    
-    # 截图
-    def take_screenshot():
-        print("Taking screenshot...")
-        evidence_dir = Path(".sisyphus/evidence/branch-expansion")
-        evidence_dir.mkdir(parents=True, exist_ok=True)
-        screenshot_path = str(evidence_dir / "task-12-gui-pass.png")
-        window.grab().save(screenshot_path)
-        print(f"Screenshot saved to {screenshot_path}")
-        os._exit(0)
 
-    QTimer.singleShot(2000, take_screenshot)
-    print("Entering event loop...")
-    app.exec_()
+def test_geometry_1024x700(gui_window):
+    app, window = gui_window
 
-if __name__ == "__main__":
-    run_test()
+    actual_size = window.size()
+    assert actual_size.width() == TARGET_WIDTH
+    assert actual_size.height() == TARGET_HEIGHT
+    assert window.minimumWidth() == TARGET_WIDTH
+    assert window.minimumHeight() == TARGET_HEIGHT
+
+    assert window._btn_start.isVisible()
+    _assert_control_bounds(window._btn_start, "_btn_start")
+
+    assert window._btn_stop.isVisible()
+    _assert_control_bounds(window._btn_stop, "_btn_stop")
+
+    tab_widgets = window.findChildren(QTabWidget)
+    assert tab_widgets, "QTabWidget not found"
+    tab_widgets[0].setCurrentIndex(1)
+    _process_events(app)
+
+    assert window._btn_inc_start.isVisible()
+    _assert_control_bounds(window._btn_inc_start, "_btn_inc_start")
+
+
+def test_critical_controls_clickable(gui_window):
+    app, window = gui_window
+
+    _disconnect_all_click_handlers(window._btn_start)
+    start_spy = QSignalSpy(window._btn_start.clicked)
+    assert window._btn_start.isEnabled()
+    window._btn_start.click()
+    _process_events(app)
+    assert len(start_spy) == 1
+
+    _disconnect_all_click_handlers(window._btn_stop)
+    stop_spy = QSignalSpy(window._btn_stop.clicked)
+    assert not window._btn_stop.isEnabled()
+    window._btn_stop.click()
+    _process_events(app)
+    assert len(stop_spy) == 0
+
+    tab_widgets = window.findChildren(QTabWidget)
+    assert tab_widgets, "QTabWidget not found"
+    tab_widgets[0].setCurrentIndex(1)
+    _process_events(app)
+
+    _disconnect_all_click_handlers(window._btn_inc_start)
+    inc_spy = QSignalSpy(window._btn_inc_start.clicked)
+    assert window._btn_inc_start.isEnabled()
+    window._btn_inc_start.click()
+    _process_events(app)
+    assert len(inc_spy) == 1

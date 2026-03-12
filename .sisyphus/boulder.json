@@ -1,8 +1,10 @@
 {
-  "active_plan": "/home/fezer/intern/videoauto/.sisyphus/plans/video-quality-hardening-4min.md",
-  "started_at": "2026-03-11T05:29:46.529Z",
-  "session_ids": ["ses_32f98159cffel47z2nPPAjoFfV"],
-  "plan_name": "video-quality-hardening-4min",
-  "worktree_path": "/home/fezer/intern/videoauto",
-  "status": "IN_PROGRESS"
+  "active_plan": "/home/fezer/intern/videoauto/.sisyphus/plans/gui-page-review-hardening.md",
+  "started_at": "2026-03-12T03:02:28.109Z",
+  "session_ids": [
+    "ses_320100cd3ffeh5pWsUSeWb7nmV"
+  ],
+  "plan_name": "gui-page-review-hardening",
+  "agent": "atlas",
+  "worktree_path": "/home/fezer/intern/videoauto"
 }

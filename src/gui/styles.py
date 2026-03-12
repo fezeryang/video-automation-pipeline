@@ -10,7 +10,7 @@ COLORS = {
     "error":        "#f85149",
     "text_primary": "#e6edf3",
     "text_secondary": "#8b949e",
-    "text_muted":   "#484f58",
+    "text_muted":   "#66707c",
     "purple":       "#bc8cff",
     "orange":       "#ffa657",
     "gradient_start": "#1a1f35",
