@@ -1,0 +1,2 @@
+Requested: 1024x700
+Actual: 1100x750

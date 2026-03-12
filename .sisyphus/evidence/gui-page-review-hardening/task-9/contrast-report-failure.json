@@ -1,0 +1,97 @@
+{
+  "style_file": "/home/fezer/intern/videoauto/src/gui/styles.py",
+  "checker_file": "/home/fezer/intern/videoauto/.sisyphus/evidence/gui-page-review-hardening/task-5/scripts/contrast_checker.py",
+  "mapped_pairs": [
+    {
+      "text": "text_secondary",
+      "background": "bg_dark",
+      "threshold": 4.5
+    },
+    {
+      "text": "text_secondary",
+      "background": "bg_card",
+      "threshold": 4.5
+    },
+    {
+      "text": "text_secondary",
+      "background": "bg_input",
+      "threshold": 4.5
+    },
+    {
+      "text": "text_muted",
+      "background": "bg_dark",
+      "threshold": 3.8
+    },
+    {
+      "text": "text_muted",
+      "background": "bg_card",
+      "threshold": 3.8
+    },
+    {
+      "text": "text_muted",
+      "background": "bg_input",
+      "threshold": 3.8
+    }
+  ],
+  "results": [
+    {
+      "pair": "text_secondary on bg_dark",
+      "text_color": "#8b949e",
+      "bg_color": "#0d1117",
+      "ratio": 6.15,
+      "pass": true,
+      "threshold": 4.5,
+      "pair_id": "text_secondary on bg_dark"
+    },
+    {
+      "pair": "text_secondary on bg_card",
+      "text_color": "#8b949e",
+      "bg_color": "#161b22",
+      "ratio": 5.62,
+      "pass": true,
+      "threshold": 4.5,
+      "pair_id": "text_secondary on bg_card"
+    },
+    {
+      "pair": "text_secondary on bg_input",
+      "text_color": "#8b949e",
+      "bg_color": "#21262d",
+      "ratio": 4.95,
+      "pass": true,
+      "threshold": 4.5,
+      "pair_id": "text_secondary on bg_input"
+    },
+    {
+      "pair": "text_muted on bg_dark",
+      "text_color": "#66707c",
+      "bg_color": "#0d1117",
+      "ratio": 3.76,
+      "pass": false,
+      "threshold": 3.8,
+      "pair_id": "text_muted on bg_dark"
+    },
+    {
+      "pair": "text_muted on bg_card",
+      "text_color": "#66707c",
+      "bg_color": "#161b22",
+      "ratio": 3.44,
+      "pass": false,
+      "threshold": 3.8,
+      "pair_id": "text_muted on bg_card"
+    },
+    {
+      "pair": "text_muted on bg_input",
+      "text_color": "#66707c",
+      "bg_color": "#21262d",
+      "ratio": 3.02,
+      "pass": false,
+      "threshold": 3.8,
+      "pair_id": "text_muted on bg_input"
+    }
+  ],
+  "summary": {
+    "total": 6,
+    "passed": 3,
+    "failed": 3
+  }
+}

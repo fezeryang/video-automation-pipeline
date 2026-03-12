@@ -1,0 +1,84 @@
+{
+  "timestamp": "2026-03-12T12:12:11.185924",
+  "target_size": {
+    "width": 1024,
+    "height": 700
+  },
+  "controls": {
+    "status_bar": {
+      "x": 0,
+      "y": 678,
+      "width": 1024,
+      "height": 22,
+      "visible": true,
+      "message": "\u5c31\u7eea  |  DeepSeek \u2713  ElevenLabs \u2713",
+      "check": "PASS"
+    },
+    "progress_bar": {
+      "x": 16,
+      "y": 45,
+      "width": 600,
+      "height": 8,
+      "visible": true,
+      "fixed_height": 8,
+      "check": "PASS"
+    },
+    "tab_widget": {
+      "x": 16,
+      "y": 16,
+      "width": 359,
+      "height": 285,
+      "visible": true,
+      "tab_count": 2,
+      "current_index": 0,
+      "check": "PASS"
+    },
+    "tab_bar": {
+      "x": 0,
+      "y": 0,
+      "width": 244,
+      "height": 35,
+      "visible": true,
+      "check": "PASS"
+    },
+    "btn_open_video": {
+      "x": 22,
+      "y": 58,
+      "width": 108,
+      "height": 48,
+      "visible": true,
+      "enabled": false,
+      "text": "\u25b6  \u64ad\u653e\u89c6\u9891",
+      "check": "PASS"
+    },
+    "btn_open_folder": {
+      "x": 136,
+      "y": 57,
+      "width": 107,
+      "height": 50,
+      "visible": true,
+      "enabled": false,
+      "text": "\ud83d\udcc1  \u6253\u5f00\u76ee\u5f55",
+      "check": "PASS"
+    },
+    "btn_copy_path": {
+      "x": 249,
+      "y": 57,
+      "width": 90,
+      "height": 50,
+      "visible": true,
+      "enabled": false,
+      "text": "\u590d\u5236\u8def\u5f84",
+      "check": "PASS"
+    }
+  },
+  "issues": [],
+  "summary": {
+    "total_controls": 7,
+    "passed": 7,
+    "failed": 0,
+    "issues_count": 0,
+    "verdict": "PASS"
+  },
+  "overlap_check": "PASS"
+}

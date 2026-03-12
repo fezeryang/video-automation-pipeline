@@ -1,0 +1,11 @@
+THRESHOLD_FAILURE
+Threshold: 3.0:1 (WCAG AA Large Text)
+Total pairs tested: 6
+Failing pairs: 3
+
+text_muted on bg_dark: 2.28:1 < 3.0:1
+  Current: #484f58  Suggested: #58616c
+text_muted on bg_card: 2.09:1 < 3.0:1
+  Current: #484f58  Suggested: #5d6772
+text_muted on bg_input: 1.84:1 < 3.0:1
+  Current: #484f58  Suggested: #66707c

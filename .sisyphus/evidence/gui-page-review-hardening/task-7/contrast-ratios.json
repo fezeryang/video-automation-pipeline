@@ -1,0 +1,42 @@
+{
+  "threshold": 3.0,
+  "results": [
+    {
+      "pair": "text_secondary on bg_dark",
+      "text_color": "#8b949e",
+      "bg_color": "#0d1117",
+      "ratio": 6.15,
+      "pass": true,
+      "threshold": 3.0
+    },
+    {
+      "pair": "text_muted on bg_dark",
+      "text_color": "#66707c",
+      "bg_color": "#0d1117",
+      "ratio": 3.76,
+      "pass": true,
+      "threshold": 3.0
+    },
+    {
+      "pair": "text_secondary on bg_card",
+      "text_color": "#8b949e",
+      "bg_color": "#161b22",
+      "ratio": 5.62,
+      "pass": true,
+      "threshold": 3.0
+    },
+    {
+      "pair": "text_muted on bg_card",
+      "text_color": "#66707c",
+      "bg_color": "#161b22",
+      "ratio": 3.44,
+      "pass": true,
+      "threshold": 3.0
+    }
+  ],
+  "summary": {
+    "total": 4,
+    "passed": 4,
+    "failed": 0
+  }
+}
